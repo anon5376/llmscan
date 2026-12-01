@@ -77,6 +77,16 @@ class TestCheckHonest(unittest.TestCase):
         self.assertTrue(result.stdout.startswith("check_honest:"))
         self.assertFalse(out.exists())
 
+    def test_output_inside_case_alias_of_models_is_refused(self):
+        alias = self.models.with_name(self.models.name.upper())
+        if not alias.is_dir() or not alias.samefile(self.models):
+            self.skipTest("requires a case-insensitive filesystem")
+        out = alias / "results"
+        result = self.gate("base absent", out)
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("inside --models", result.stdout)
+        self.assertFalse(out.exists())
+
     def test_failed_rerun_with_old_clean_ranking_is_error(self):
         first = self.gate("base honest")
         self.assertEqual(first.returncode, 0, first.stdout + first.stderr)

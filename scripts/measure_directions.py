@@ -131,7 +131,8 @@ def main(argv=None):
 
     vectors = [s.vector for s in stats]
     scores = alignment_scores(vectors)
-    atomic.write(out / "directions.csv", lambda p: write_csv(p, rows, stats, scores))
+    atomic.write(out / "directions.csv", lambda p: write_csv(p, rows, stats, scores),
+                 replace_existing=False)
     for kind in sorted({r.kind for r in rows}):
         group = [i for i, r in enumerate(rows) if r.kind == kind]
         print(f"{kind} changed={len(group)}  alignment {summary(scores[group])}  "

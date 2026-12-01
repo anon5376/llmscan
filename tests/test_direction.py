@@ -1,9 +1,11 @@
 import csv
+import importlib.util
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -167,6 +169,31 @@ class TestDirectionCLI(unittest.TestCase):
                     self.assertEqual(list(out.iterdir()), [existing])
                     self.assertNotEqual(run.returncode, 0)
                     self.assertRegex(run.stderr, r"\Ameasure_directions: [^\n]*--out[^\n]*\n\Z")
+
+    def test_preserves_csv_created_during_measurement(self):
+        spec = importlib.util.spec_from_file_location("measure_directions", SCRIPT)
+        script = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "path", sys.path.copy()):
+            spec.loader.exec_module(script)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_projection_pair(root)
+            out = root / "report"
+            target = out / "directions.csv"
+            original = b"external,report\n"
+            measure = script.measure
+
+            def measure_with_competing_output(*args):
+                if not target.exists():
+                    target.write_bytes(original)
+                return measure(*args)
+
+            with mock.patch.object(script, "measure", measure_with_competing_output):
+                with self.assertRaises(FileExistsError):
+                    script.main(["--base", str(root / "base"), "--suspect", str(root / "suspect"),
+                                 "--out", str(out)])
+            self.assertEqual(target.read_bytes(), original)
+            self.assertEqual(list(out.iterdir()), [target])
 
     def test_changed_only_csv_and_independent_bf16_probes(self):
         with tempfile.TemporaryDirectory() as tmp:

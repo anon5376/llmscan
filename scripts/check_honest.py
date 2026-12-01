@@ -49,7 +49,10 @@ def read_pairs(path: Path) -> list[tuple[str, str]]:
 
 def outside_models(path: Path, models: Path) -> Path:
     path = path.resolve()
-    if path.is_relative_to(models):
+    # resolve() can preserve an alias's spelling on case-insensitive filesystems.
+    if path.is_relative_to(models) or (
+        models.is_dir() and any(d.is_dir() and d.samefile(models) for d in (path, *path.parents))
+    ):
         raise ValueError(f"output {path} is inside --models {models}")
     return path
 
