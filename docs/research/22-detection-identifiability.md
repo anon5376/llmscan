@@ -29,8 +29,10 @@ cost and without knowing the scheme (Proposition 23.4).
 Let the channel be `n` bits that are i.i.d. uniform under `P0` (the hypothesis of 21.2c), and
 let the payload bits written into it be i.i.d. from a source with per-bit divergence
 `d = D(q ‖ uniform) > 0` (plaintext, error-correcting-code redundancy visible as parity
-structure, a repeated identifier). Then the optimal test has errors decaying as `e^{-nd}`
-(Chernoff-Stein), and the byte-histogram or bit-bias statistic achieves this rate up to
+structure, a repeated identifier). Then, at a fixed power, the optimal test's false-alarm probability decays as `e^{-nd}`
+(Chernoff-Stein; the miss exponent at fixed size is `D(uniform ‖ q)`, and both errors together
+decay only at the smaller Chernoff exponent: corrected in file 90 §4, after file 26 §12, which had
+not been applied), and the byte-histogram or bit-bias statistic achieves this rate up to
 constants. A payload repeated with period `p` is detected by the autocorrelation at lag `p`
 with z-score `√(n)` · (fraction of channel used).
 
@@ -127,13 +129,21 @@ of a SwiGLU scaling pair, with within-layer spread `τ`), then a scaling obfusca
 log-factors of spread `τ'` raises the within-layer variance to `τ² + 4τ'²` (the factor moves the
 two norms in opposite directions), detectable across `d_ff` neurons when
 `4τ'²/τ² ≫ √(2/d_ff)`, *given* `τ` from comparable layers. Likewise a residual rotation erases
-the privileged basis: per-dimension energies become equal. These detect the *obfuscation* layer
+the privileged basis: per-dimension energies become more equal (measured: the spread of embedding
+column norms falls by 1.35 to 1.98 times on seven of eight models, not the registered 2 times;
+prediction P8 is Negative, files 25 and 28, so this is a weak test). These detect the *obfuscation* layer
 that a scheme or a remover adds, not the payload. A large continuous re-randomization therefore marks the checkpoint as processed. A small one
 does not: log-factors of spread 0.005 change every weight by 0.5% and raise the variance by a
 factor 1.047 at the measured `τ = 0.046`, below sampling noise. Permutations are exactly silent
 (corrected after review, file 26 §15).
 
 ## Summary: a mark is identifiable from one checkpoint when
+
+Not confirmed on unseen marks. In sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)) the detectors built on these rows
+found 1 of 18 marked checkpoints and none of the 8 whose design was held out of the development
+set, and `watermark.theory_channels`, which implements the uniform-low-bit test of 22.2, raised
+2 false alarms on 10 unmarked controls. Whether the missed marks fall inside a row of this table
+is sealed, so the table is neither confirmed nor refuted; it stays Preliminary.
 
 | Mark property | Null that exposes it | Result |
 |---|---|---|
@@ -142,9 +152,11 @@ factor 1.047 at the measured `τ = 0.046`, below sampling noise. Permutations ar
 | LSB replacement on an integer codebook | histogram smoothness | 22.4 |
 | concentrated in few units of an exchangeable kind | exchangeability plus a clean tail shape or independent statistics | 22.5c; not distribution-free |
 | dense i.i.d. additive, amplitude above `s_min/(√(m−n) − √n)` | none needed | 22.6: excluded, not identified |
-| per-coordinate amplitude above `σ n^{-1/4}` with `σ` pinned independently | known clean scale | 21.3 converse |
+| per-coordinate amplitude above `σ n^{-1/4}` with `σ` pinned independently | known clean scale, to a relative precision of about `n^{-1/2}` in `σ²` (1e-4 at `n = 1e8`); no source of such a value from one checkpoint is known | 21.3 converse |
 | leaves a non-training gauge | training gauge concentration | 22.7 |
 
-Everything else is not identifiable. In particular: encrypted payloads in uniform channels,
+Nothing else is shown to be identifiable here. This is not a proof that the table is complete
+(corrected in file 90 §4: "everything else is not identifiable" was a universal negative with no
+proof). Shown not identifiable under their stated nulls (files 21 and 22): encrypted payloads in uniform channels,
 LSB-matching on grids, sub-threshold spread-spectrum, marks made by training, and anything a
 distributor passes through a final re-training or re-quantization step of its own.

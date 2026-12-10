@@ -32,7 +32,7 @@ compute, by more than most fixtures move them.
 ## L2. Symmetry marks are exactly undetectable, and trivially removable
 
 Permutation symmetry of hidden units is **Established** (Hecht-Nielsen 1990). Its use as a
-watermark limit is **Preliminary** here (fixture `order`, files 34 and 36).
+watermark limit is **Preliminary** here (fixture `order`, file 34; no file 36 exists).
 
 An MLP block with \(n\) hidden units computes the same function under any of \(n!\) orderings.
 Training from a symmetric initialisation is exchangeable in the unit index, so \(P\) is invariant
@@ -101,7 +101,7 @@ the addition (file 34).
 ## L5. Removal
 
 Removal is judged by \(V_k\), which the analyst cannot run. What can be said (measurements in
-file 36):
+file 34; an earlier text cited a file 36 that does not exist):
 
 1. Fragile position-addressed marks (low bits, fine QIM) are destroyed by any perturbation as
    large as the embedding change, at a capability cost set by that amplitude.

@@ -1,6 +1,9 @@
 # 32. Blind statistical detector: development results on own fixtures
 
-Status: development results. No sealed blind checkpoint has been scored yet. Every number here
+Status: development results on the authors' own fixtures. Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)) has since
+been scored: this detector found 1 of 18 marked checkpoints, abstained on 14 and missed 3, and no
+method found any of the 8 checkpoints whose mark design was held out of the development set. The
+fixture detection rates below therefore do not carry over to unseen designs. Every number here
 comes from fixtures this team made itself, so none of it is blind evidence.
 
 ## Question
@@ -27,7 +30,12 @@ Decision rule (`detect.py`): `watermark-evidence` only when pair or serial stati
 thresholds on pure-grid tensors that have peers. Grid, peer, comb and spectral anomalies alone give
 `insufficient-evidence`, and so does a checkpoint whose tests have too little power (float32
 tensors, tiny models). Otherwise `no-evidence`. Thresholds were set on the development zoo of
-doc 33, so the false-positive figures there are in-sample.
+doc 33, so the false-positive figures there are in-sample. Correction from the independent review
+(file 90 §5, doc 33 addendum): the second number of `pooled_z` (the pair statistic on the second
+bit, described in the code as a control) also triggers `watermark-evidence` when it is 5 or more,
+and the rule gives false `watermark-evidence` on dequantised, pruned and sanitised clean
+checkpoints and on 3 of 28 public checkpoints outside the zoo. Every "detected" entry below is
+therefore a statement about fixtures against their own clean host, not a positive predictive value.
 
 ## Reproduction
 

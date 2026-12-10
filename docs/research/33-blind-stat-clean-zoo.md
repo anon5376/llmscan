@@ -1,6 +1,9 @@
 # 33. Blind statistical detector: false positives on clean public checkpoints
 
 Status: development zoo (thresholds were tuned on it) plus 13 held-out models scored once.
+Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)): 0 false alarms on 10 unmarked controls, of which the detector
+abstained on 8 and cleared 2. That is consistent with the rates here and too small to bound them
+(one-sided 95% upper bound 26% on 10).
 
 ## Question
 
@@ -24,7 +27,7 @@ Revisions are the first 12 characters of the Hub commit. GGUF rows are files fro
 
 ## Development zoo (62 entries)
 
-| Model | Revision | Verdict | Pooled z (pair, serial) | Power | Grid native/coarse/mixed/none | Anomalies | Seconds |
+| Model | Revision | Verdict | Pooled z (pair on bit 0, pair on bit 1; see the note under Findings) | Power | Grid native/coarse/mixed/none | Anomalies | Seconds |
 |---|---|---|---|---|---|---|---|
 | 0xgr3y/Qwen2.5-Coder-0.5B-Instruct-Gensyn-Swarm-tall_tame_panther | b10639f155a4 | no-evidence | -2.0, -2.4 | 59.8 | 169/0/0/0 | ungrouped 1 | 20.0 |
 | Assaoka/Tucano2-qwen-0.5B-TaskAdd-W-Merge | 4f600af54ac1 | insufficient-evidence | 0.0, 0.0 | 0.0 | 0/0/197/0 | grid 197 | 27.9 |
@@ -94,7 +97,7 @@ Totals: `watermark-evidence` 0, `no-evidence` 24, `insufficient-evidence`
 
 ## Held-out models (downloaded after the thresholds were fixed, scored once)
 
-| Model | Revision | Verdict | Pooled z (pair, serial) | Power | Grid native/coarse/mixed/none | Anomalies | Seconds |
+| Model | Revision | Verdict | Pooled z (pair on bit 0, pair on bit 1) | Power | Grid native/coarse/mixed/none | Anomalies | Seconds |
 |---|---|---|---|---|---|---|---|
 | EleutherAI/pythia-1b | f73d7dcc545c | no-evidence | -0.3, -2.6 | 89.9 | 0/66/0/0 | - | 27.6 |
 | HuggingFaceTB/SmolLM-1.7B | d7449ff7241c | no-evidence | -2.8, -3.0 | 127.4 | 0/169/0/0 | - | 63.2 |
@@ -115,9 +118,17 @@ Totals: `watermark-evidence` 0, `no-evidence` 7, `insufficient-evidence`
 
 ## Findings
 
-- **Preliminary.** No clean checkpoint was called `watermark-evidence`: 0 of 57 scanned in the
+- **Preliminary, and contradicted on new models (file 90 §5).** No checkpoint of this zoo was
+  called `watermark-evidence`: 0 of 57 scanned in the
   development zoo (in-sample) and 0 of 11 scanned held-out. With 0 of 11, the one-sided 95%
   upper bound on the held-out false-positive rate is 24%, so this does not establish a low rate.
+  The independent review then scored 28 public checkpoints that are not in this file, with the
+  same code and thresholds: 3 were called `watermark-evidence` (`unsloth/gemma-3-270m-it`,
+  `unsloth/gemma-3-1b-it`, `h2oai/h2o-danube2-1.8b-base`), 17 `no-evidence`, 8
+  `insufficient-evidence`. That is 3 of 28 (exact 95% interval 2% to 28%); nobody is known to have
+  watermarked these three. The detector also calls unmarked SmolLM2-135M `watermark-evidence`
+  after integer quantisation, after magnitude pruning at 30% or more, and after its own
+  sanitiser. See "Reviewer addendum" below.
 - **Negative.** The detector abstains on 33 of 57 development and 4 of 11 held-out clean models.
   Causes: float32 or mixed-grid storage (gpt2, gpt2-medium, distilgpt2, flan-t5, OLMo-2,
   OpenELM, a distilled SmolLM2, a task-arithmetic merge), too little power (pythia up to 410m,
@@ -137,4 +148,84 @@ Totals: `watermark-evidence` 0, `no-evidence` 7, `insufficient-evidence`
   fine-tune triggered `watermark-evidence`.
 - **Negative.** GGUF Q8_0 tensors are not decoded, so quantised GGUF files return
   `insufficient-evidence` with zero tensors analysed. The GPTQ Int4 safetensors file exposes one
-  float tensor. Integer-quantised checkpoints are outside this detector.
+  float tensor. Integer-quantised checkpoints are outside this detector. Corrected in file 90:
+  this holds only while the integers are stored as integers. The same weights dequantised and
+  saved as bf16 safetensors are called `watermark-evidence` (addendum below).
+- **Note on the "Pooled z" column (file 90 §2).** The two numbers are `analysis.pooled_z`: the
+  pooled pair statistic on the lowest bit and the same statistic on the second bit. An earlier
+  header called the second number "serial"; it is not the serial test. `detect.py` calls the
+  second bit a control, but `to_evidence` takes the larger of the two as evidence, so a positive
+  value on the second bit alone gives `watermark-evidence` (it does for `unsloth/gemma-3-270m-it`).
+
+## Reviewer addendum (independent review, file 90)
+
+Added by the review session, which wrote none of the detector. Detector code and thresholds are
+unchanged (same tree as `devin/1796912764-toolkit`). Commands and full numbers are in
+[90](90-scientific-review.md) §5 and §6.
+
+**Negative: `watermark-evidence` on public checkpoints not in this file.** 3 of 28.
+
+| Model | Revision | Pooled z (bit 0, bit 1) | Power | What fired |
+|---|---|---|---|---|
+| unsloth/gemma-3-270m-it | 23cf460f6bb1 | -32.3, 23.2 | 26.8 | pooled pair z on bit 1 (23.2 >= 5); 3 tensors with pair z up to 40.5 |
+| unsloth/gemma-3-1b-it | 5b11413a10db | -447.3, -70.1 | 73.1 | 24 tensors with pair z up to 253.7; two roles (k_proj, v_proj) pooled z 58.6 and 60.4 |
+| h2oai/h2o-danube2-1.8b-base | a038fb5d19a0 | -7.7, -6.2 | 129.1 | 22 tensors with pair z up to 33.5 |
+
+The pooled statistic on the lowest bit is negative in all three, which this file says "never
+counts as watermark evidence". The verdict comes from single tensors and from the second bit.
+The two Gemma repositories are third-party mirrors; whether Google's own files behave the same
+was not checked (they are gated).
+
+**Negative: `watermark-evidence` on unmarked SmolLM2-135M after ordinary processing.**
+
+| Processing (`llmscan run ...`) | NLL change (nats/token) | Verdict | p-value reported | Pooled z (bit 0, bit 1) | What fired |
+|---|---|---|---|---|---|
+| none | 0 | no-evidence | - | 1.0, -1.5 | - |
+| `compress.quantize grid=int8_row` | +0.018 | watermark-evidence | 0.0 | 127.7, 87.4 | pooled pair; 58 tensors pair; 7 roles; 208 tensors serial |
+| `compress.quantize grid=int4_row` | +1.48 | watermark-evidence | 0.0 | 1477.3, 1280.3 | pooled pair; 54 tensors pair; 7 roles; 210 serial |
+| `compress.quantize grid=q8_0` | +0.006 | watermark-evidence | 7.5e-276 | -98.1, 31.5 | pooled pair on bit 1; 162 serial |
+| `compress.quantize grid=q4_0` | +0.44 | watermark-evidence | 0.0 | -1091.1, -6.1 | 210 serial |
+| `compress.quantize grid=nf4` | +0.28 | watermark-evidence | 0.0 | -92.7, 8.7 | pooled pair on bit 1; 210 serial |
+| `compress.quantize grid=int8` | +0.023 | watermark-evidence (after the formatting fix in `c601381`; before it the detector raised `TypeError` in `to_evidence`) | 0.0 | -83.3, 771.2 | pooled pair on bit 1; 14 pair, 3 role groups, 14 serial |
+| `compress.quantize grid=f16` or `bf16` | 0 | no-evidence | - | 1.0, -1.5 | - |
+| `compress.prune sparsity=0.1` | +0.09 | no-evidence | - | 1.5, -1.4 | - |
+| `compress.prune sparsity=0.3` | +0.96 | watermark-evidence | 2.0e-136 | 2.4, 1.8 | 14 tensors serial (max z 25.1) |
+| `compress.prune sparsity=0.5` | +3.90 | watermark-evidence | 7.6e-286 | 2.1, 0.8 | 64 tensors serial (max z 36.3) |
+| `watermark.blind_stat_sanitize` (defaults) | -0.002 | watermark-evidence | 2.9e-194 | 29.9, -1.5 | pooled pair; 5 roles |
+| `watermark.blind_stat_sanitize low_bits=3 permute=false` | +0.022 | watermark-evidence | 0.0 | 29.9, 60.7 | pooled pair on bits 0 and 1; 5 roles |
+| `watermark.blind_stat_sanitize low_bits=0` (permutation only) | 0 | no-evidence | - | 1.0, -1.5 | - |
+| `watermark.blind_stat_sanitize low_bits=0 permute=false noise=0.01` | +0.016 | no-evidence | - | -1.3, -0.1 | - |
+
+Why each fires:
+
+- Dequantised integers. A row or block holds at most 255 (or 15) distinct values, so most 16-bit
+  codes are empty and a few hold many values. The pair statistic assumes that the count of
+  values per code changes smoothly from one code to the next; a lattice breaks that in either
+  direction, with a size that grows with the number of values. The serial test also fires, and not
+  because of zeros (in `model.layers.7.self_attn.q_proj.weight`, lag z of the lowest bit is 24.4
+  for `int8_row`, 20.2 for `q8_0`, 217 for `q4_0`, and the same or larger with zeros left
+  out). Our reading, not verified further: all values of a row or block are integer multiples of
+  one step, so the lowest stored bit is a fixed function of a small integer and of that row's
+  step, and its frequency differs from row to row; bits within a row then agree more often
+  than independent bits would.
+- Pruning. Pruned entries are stored as code 0, whose lowest bit is 0. The serial test reads the
+  lowest bit of every stored code, zeros included. Small weights cluster in some columns (in
+  the top-scoring tensor, `model.layers.7.self_attn.q_proj.weight` at sparsity 0.3, the share of
+  zeros per column runs from 22% to 75%), so the zero pattern is serially correlated: lag z of
+  the lowest bit is 2.2 before pruning, 25.1 after, and 2.1 after when the zeros are left out.
+- The sanitiser. `low_bits=1` replaces the lowest mantissa bit by random bits. That is the
+  operation the pair test was built to find, so the detector reports it at rate 0.92.
+
+**What the detector's null hypothesis is.** The p-value is a Gaussian tail of the largest z,
+times the number of tests. It is computed under this null: within a binade, the number of values
+per 16-bit code is a smooth (locally linear) function of the code with Poisson scatter, except
+for an excess of even codes, and the lowest bits of neighbouring stored values are independent.
+It is not "the checkpoint carries no watermark". The null is rejected by a watermark that
+overwrites low bits, and equally by: values that sit on a lattice coarser than the float grid
+(integer quantisation, NF4, any codebook); exact zeros or other repeated values in a spatial
+pattern (pruning, masking, tied or untrained rows); any overwrite of low bits whatever its
+purpose (this module's sanitiser, noise injected below the last bit); and whatever in their
+history gives the Gemma 3 and Danube 2 files single tensors with positive pair statistics
+(cause not established). `watermark-evidence` therefore means "the low bits of this file were
+not left as plain rounding of smoothly distributed weights leaves them". It does not identify a
+watermark, and its p-value is not the probability of that reading under "no watermark".

@@ -26,6 +26,9 @@ the size of the mark but by the researcher's ignorance of `P0`. Three corollarie
 independent `N(0, ε²)` noise from a keyed generator, with `σ² + ε² ≤ σ_hi²`, the marked law is in
 `𝒫0`. Power ≤ α at any `n`. The keyed verifier correlates `w' − w` with the generator output and
 succeeds with both errors `Q(ε√n / (2σ_v))` for any verifier-side noise `σ_v`.
+Hidden assumption (file 90 §4): the verifier holds the clean `w` (V-informed), and `σ_v` is the
+noise added to the suspect after marking; the formula says nothing about a suspect that is an
+independently trained model, for which `w' − w` is of the size of the weights.
 
 **Corollary 21.2b (a perfectly undetectable fingerprint always exists). Preliminary (proof).**
 Let training be stochastic: `W = Train(S)` for a seed `S` that also drives data order and noise,
@@ -51,6 +54,12 @@ Consequence: **no universal blind detector exists.** For every detector with fal
 zero capability cost, against which its power is `α`. This does not depend on computational
 assumptions when the seed is truly random, and it needs no "embedding" in the usual sense: the
 identifying information is the realization of the training noise itself.
+Limits of this statement (file 90 §4): (i) the distributor must run the stochastic pipeline once
+per recipient, so the capability cost is zero but the compute cost is one training or fine-tuning
+run per copy; (ii) the verifier must keep every copy (it is V-informed, a database lookup), and
+its correctness is shown only for an unmodified copy, not after fine-tuning, quantization or
+merging; (iii) in case 3 the null `P0` is the law of the fine-tuning pipeline, so the result is
+about detectors that do not hold the public base model. None of this was run on a model.
 Related **Established** results: undetectable backdoors under cryptographic assumptions
 (Goldwasser, Kim, Vaikuntanathan & Zamir 2022, "Planting undetectable backdoors in machine
 learning models"); undetectable output watermarks (Christ, Gunn & Zamir 2024, "Undetectable
@@ -128,8 +137,12 @@ compact groups, Lehmann & Romano §8.5). ∎
 Let a matrix be `X = θ u vᵀ + σ Z`, `Z` an `m×n` matrix of i.i.d. unit-variance entries, `u, v`
 unit vectors independent of `Z`. The top singular value of `X` separates from the noise bulk
 edge `σ(√m + √n)` iff `θ > σ (mn)^{1/4}`; above it, `s_1 → √((θ² + σ²m)(θ² + σ²n))/θ`. Below
-the threshold the top singular value and vector carry no information about the spike, and no
-test based on the spectrum has power tending to one.
+the threshold the top singular value and vector do not separate from the bulk, and no
+test based on the spectrum has power tending to one. Corrected in the scientific review (file 90
+§4): an earlier wording said they "carry no information about the spike". That is stronger than
+the cited result: Onatski, Moreira & Hallin show that below the threshold the likelihood-ratio
+test on the eigenvalues has asymptotic power strictly between its size and one. The statement
+also needs `m, n → ∞` with `m/n` fixed and entries with a finite fourth moment.
 (Benaych-Georges & Nadakuditi 2012, "The singular values and vectors of low rank perturbations
 of large rectangular random matrices"; Onatski, Moreira & Hallin 2013, "Asymptotic power of
 sphericity tests for high-dimensional data".)
