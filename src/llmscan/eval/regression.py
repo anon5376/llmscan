@@ -14,8 +14,8 @@ such as the last digits of a perplexity after a dtype round trip, is reported as
 An **improvement** is the mirror image.
 
 System measurements (speed, memory, numerical stability) have a few repeats at most, so they
-are not given p-values: they are flagged by stated rules (a relative tolerance and
-non-overlapping repeat ranges, or "must be zero"), and the output says so.
+are not given p-values: they are flagged by stated rules (the best repeat of each side differs
+by more than a relative tolerance, or "must be zero"), and the output says so.
 
 Power: a tier with few items can only detect large damage. A test on k differing items cannot
 reach a p-value below 2 / 2**k; such tests are reported as underpowered and, following Tarone
@@ -102,16 +102,19 @@ def _scalar(mb: dict, mc: dict) -> dict:
     if rule == "info" or higher is None:
         out["status"] = "informational"
         return out
-    worse = (c < b) if higher else (c > b)
     tol = mb.get("tolerance", 0.0)
+    sb, sc = mb.get("samples"), mc.get("samples")
+    if rule == "relative" and sb and sc:
+        # Timings on a shared machine are disturbed in one direction only, so compare the best
+        # repeat of each side rather than the medians.
+        best = max if higher else min
+        b, c = best(sb), best(sc)
+        out["best_of_repeats"] = {"baseline": b, "candidate": c}
+    worse = (c < b) if higher else (c > b)
     if rule == "absolute":
         beyond = abs(c - b) > tol
     else:
         beyond = b != 0 and abs(c - b) / abs(b) > tol
-        sb, sc = mb.get("samples"), mc.get("samples")
-        if beyond and sb and sc:  # repeats must not overlap either
-            beyond = min(sb) > max(sc) or min(sc) > max(sb)
-            out["repeat_ranges"] = {"baseline": [min(sb), max(sb)], "candidate": [min(sc), max(sc)]}
     out["tolerance"] = tol
     out["status"] = ("regression" if worse else "improvement") if beyond else "within tolerance"
     return out
