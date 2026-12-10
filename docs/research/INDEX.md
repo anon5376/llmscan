@@ -28,7 +28,7 @@
 | [60](60-preregistration-team-c.md) | Hypotheses H1-H11 for non-weight channels, unit order, collusion, amplitude | Pre-registered |
 | [61](61-non-weight-identifier-channels.md) | Where can an identifier sit outside the weight values? | Preliminary |
 | [62](62-hidden-unit-order-channel.md) | Can hidden-unit order carry an identifier, and can it be removed? | Preliminary, one model |
-| [63](63-collusion.md) | What can colluders with several marked copies do? | Simulation Reproduced; model runs Preliminary |
-| [64](64-amplitude-and-precision-floor.md) | Does bf16 rounding erase a faint additive mark? | Preliminary, one model |
+| [63](63-collusion.md) | What can holders of several fingerprinted copies localize, infer and remove? | Preliminary (own fixtures) |
+| [64](64-amplitude-and-precision-floor.md) | How small can a weight-space fingerprint be in a bf16 checkpoint? | Preliminary, one model |
 | [g1](g1-directional-ablation.md) | Directional ablation with a searched kernel | Preliminary, one model |
 | [90](90-scientific-review.md) | Independent scientific review: which claims survive reproduction, proof checking and attacks? | Review; corrections applied to files 21-23, 31-35, 50 |
