@@ -12,7 +12,7 @@ verified before its work was merged.
 | H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | J evaluation | a2de0d30fa544d0fa0ae79b590798f97 | `toolkit/eval` | merged | merged; full suite 775 tests OK after one coordinator fix (order_test suffix) |
 | I integrity and forensics | 66686a1246a1416d9b9ea774ef07cd7b | `toolkit/integrity` | merged | merged with PR #63 content; full suite 843 tests OK, 18 skipped; integrity.scan rerun on SmolLM2-135M; benign alert rate 2/46 is not held out |
-| B watermark literature and baselines | 742487aefdb54d32b0af3a457d7a75a0 | `toolkit/wmlit` | running | |
+| B literature and baselines | 742487aefdb54d32b0af3a457d7a75a0 | `toolkit/watermark-schemes` | merged | merged; full suite 851 tests OK, 18 skipped; uchida embed/verify rerun on SmolLM2-135M (marked p=9e-78, clean 0.88, wrong key 0.38); robustness numbers are single runs |
 | F theoretical limits | 209b34783bee4acaa36a0ee54f1274bf | `toolkit/wmtheory` | merged | merged; full suite 642 tests OK, 17 skipped; blind round pending |
 | E sealed fixtures | 6f839be2419347c9aa0d2f20deb7c169 | `toolkit/team-e-sealed-eval` (public protocol only) | fixtures delivered; fixing verifier alignment | 42 blind checkpoints as attachments; labels sealed |
 | D1 blind detection, statistical | e480df773f614d7e9d8d34f1b10d0d2d | `toolkit/blind-stat` | merged | merged; full suite 660 tests OK, 17 skipped; blind round pending |

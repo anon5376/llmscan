@@ -293,6 +293,13 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.forensics.scan` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.forensics.scrub` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.forensics.verify` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_attack` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_bench` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_calibrate` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_embed` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_list` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_perplexity` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.scheme_verify` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_bounds` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_channels` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_checks` | not declared | not declared | not declared | not declared | not declared |
@@ -2306,6 +2313,107 @@ Peak memory: two 8 MiB chunks for the tensor comparison; the output comparison l
 | `a` | path | required | first checkpoint |
 | `b` | path | required | second checkpoint |
 | `run` | `auto` \| `yes` \| `no` | `auto` | compare model outputs: when possible (auto), required (yes), never (no) |
+
+### `watermark.scheme_attack`
+
+Apply one robustness transformation to a copy of a model.
+
+**experimental** · writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory or .safetensors file |
+| `out` | path |  | where to write the transformed copy (must not exist) |
+| `kind` | `quantize` \| `prune` \| `noise` \| `merge` \| `permute` \| `finetune` | required | transformation |
+| `amount` | float | `0.0` | bits (quantize), fraction zeroed (prune), sigma / std (noise), weight of other (merge) |
+| `other` | path |  | second checkpoint for merge |
+| `text` | path |  | plain-text file for schemes or transformations that train the model |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
+
+### `watermark.scheme_bench`
+
+Embed, verify and measure perplexity before and after each robustness transformation.
+
+**experimental** · writes files · requires `torch`, `transformers`
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `scheme` | `uchida` \| `greedy_residuals` \| `emmark` \| `invariants` \| `instructional` | required | published scheme to use |
+| `model` | path | required | model directory |
+| `workdir` | path | required | directory for checkpoints and results.json; a rerun resumes |
+| `key` | str | required | secret key; only a short identifier of it is stored in the manifest |
+| `eval_text` | path | required | plain-text file for perplexity |
+| `train_text` | path |  | plain-text file for fine-tuning rows and trained schemes |
+| `tokens` | int (≥ 2) | `20480` | tokens scored per perplexity measurement |
+| `embed_options` | json |  | options passed to the scheme's embed (advanced) |
+| `suite` | json |  | list of transformations; default is the standard suite (advanced) |
+| `keep` | bool | `false` | keep transformed checkpoints (advanced) |
+
+### `watermark.scheme_calibrate`
+
+Record per-channel activation magnitudes for EmMark's robustness score.
+
+**experimental** · writes files · requires `torch`, `transformers`
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory |
+| `text` | path | required | plain-text file |
+| `out` | path | required | .npz file to write (must not exist) |
+| `tokens` | int (≥ 2) | `4096` | number of tokens to run |
+
+### `watermark.scheme_embed`
+
+Embed a payload into a copy of a model with a published watermarking scheme.
+
+**experimental** · writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `scheme` | `uchida` \| `greedy_residuals` \| `emmark` \| `invariants` \| `instructional` | required | published scheme to use |
+| `model` | path | required | model directory or .safetensors file |
+| `out` | path |  | where to write the marked copy (must not exist) |
+| `key` | str | required | secret key; only a short identifier of it is stored in the manifest |
+| `message` | str | `` | payload message; the embedded bits are HMAC(key, message) |
+| `mode` | str |  | direct (default), train, or sft/emb for instructional (advanced) |
+| `text` | path |  | plain-text file for schemes or transformations that train the model |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
+
+### `watermark.scheme_list`
+
+List the published watermarking schemes available as baselines.
+
+**experimental**
+
+### `watermark.scheme_perplexity`
+
+Perplexity of a model on a plain-text file (the baselines' capability measure).
+
+**experimental** · requires `torch`, `transformers`
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory |
+| `text` | path | required | plain-text file |
+| `tokens` | int (≥ 2) | `20480` | number of tokens to score |
+| `window` | int (≥ 2) | `512` | context window (advanced) |
+
+### `watermark.scheme_verify`
+
+Check a model for a payload with the scheme's own key-based verifier.
+
+**experimental**
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `scheme` | `uchida` \| `greedy_residuals` \| `emmark` \| `invariants` \| `instructional` | required | published scheme to use |
+| `model` | path | required | model directory or .safetensors file |
+| `key` | str | required | secret key; only a short identifier of it is stored in the manifest |
+| `message` | str | `` | payload message used at embedding |
+| `reference` | path |  | the owner's original checkpoint (emmark, invariants) |
+| `options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
 
 ### `watermark.theory_bounds`
 

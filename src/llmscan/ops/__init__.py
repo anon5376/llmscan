@@ -51,6 +51,7 @@ MODULES = [
     "llmscan.eval",
     "llmscan.merge",
     "llmscan.integrity",
+    "llmscan.watermark.schemes",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}
