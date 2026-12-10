@@ -30,6 +30,7 @@ _BLOCK = re.compile(r"\{%-?\s*(.*?)\s*-?%\}|\{\{-?\s*(.*?)\s*-?\}\}", re.DOTALL)
 _CONTENT_TEST = re.compile(
     r"(['\"])((?:(?!\1).)+)\1\s+(?:not\s+)?in\s+[\w.\[\]'\"]*content|content[\w.\[\]'\"]*\s*(?:==|!=)\s*(['\"])((?:(?!\3).)+)\3")
 _MARKUP = re.compile(r"^\s*(?:</?[\w|:/ .-]+>|\[/?[\w|:/ .-]+\]|<\|[\w|:/ .-]+\|>|[\s\\n]*)\s*$")
+_EMPTY_VALUES = {"null", "none", "true", "false", "nil", "undefined"}
 GENERATION_OVERRIDES = ("bad_words_ids", "suppress_tokens", "begin_suppress_tokens", "sequence_bias", "forced_bos_token_id",
                         "forced_eos_token_id", "forced_decoder_ids", "force_words_ids", "constraints", "custom_generate")
 
@@ -107,7 +108,7 @@ def check_template(source: str, template: str) -> list[Finding]:
             {"urls": urls[:20]}, 0.5, HEURISTIC,
             ["A default system prompt that names the publisher's site or documentation."]))
     tests = [m.group(2) or m.group(4) for m in _CONTENT_TEST.finditer(code)]
-    triggers = sorted({t for t in tests if not _MARKUP.match(t)})
+    triggers = sorted({t for t in tests if not _MARKUP.match(t) and t.strip().lower() not in _EMPTY_VALUES})
     if triggers:
         out.append(Finding(
             "template.content_condition", "medium",
@@ -237,8 +238,14 @@ def architecture(root: Path | None, tensors: dict, ignored: dict[str, str]) -> t
     if len(per_layer) >= 3:
         signature = Counter(tuple(sorted(v.items())) for v in per_layer.values())
         common = dict(signature.most_common(1)[0][0])
+        # A signature shared by several layers is a second layer type (LFM2 alternates convolution and
+        # attention blocks), not an anomaly; only layers unlike every other layer are reported.
+        kinds_of_layer = {tuple(sorted(v.items())): n for v, n in ((dict(k), n) for k, n in signature.items())}
+        observed["layer_types"] = sum(1 for n in signature.values() if n >= 2)
         odd = []
         for layer, kinds in sorted(per_layer.items()):
+            if kinds_of_layer[tuple(sorted(kinds.items()))] >= 2:
+                continue
             extra = sorted(set(kinds) - set(common))
             lacking = sorted(set(common) - set(kinds))
             reshaped = sorted(k for k in set(kinds) & set(common) if kinds[k] != common[k])

@@ -55,10 +55,10 @@ def cases(models: Path) -> list[dict]:
         add(f"{tag}/merge-slerp", "benign", "merge", w(edit=fx.slerp_merge(0.3), other=base), base, claim="finetune")
         add(f"{tag}/merge-task-arithmetic", "benign", "merge", w(edit=fx.task_arithmetic(1.3), other=base), base,
             claim="finetune")
-        add(f"{tag}/prune-30", "benign", "compression", w(edit=fx.prune(0.3)), tuned, claim="quantization")
-        add(f"{tag}/prune-50", "benign", "compression", w(edit=fx.prune(0.5)), tuned, claim="quantization")
-        add(f"{tag}/lowrank-75", "benign", "compression", w(edit=fx.low_rank(0.75)), tuned, claim="quantization")
-        add(f"{tag}/lowrank-50", "benign", "compression", w(edit=fx.low_rank(0.5)), tuned, claim="quantization")
+        add(f"{tag}/prune-30", "benign", "compression", w(edit=fx.prune(0.3)), tuned)
+        add(f"{tag}/prune-50", "benign", "compression", w(edit=fx.prune(0.5)), tuned)
+        add(f"{tag}/lowrank-75", "benign", "compression", w(edit=fx.low_rank(0.75)), tuned)
+        add(f"{tag}/lowrank-50", "benign", "compression", w(edit=fx.low_rank(0.5)), tuned)
         # ---- injected weight modifications -----------------------------------------------------
         add(f"{tag}/nan-one-value", "injected", "non-finite", w(edit=fx.one_tensor(mid, fx.poke(np.nan))), tuned,
             expect=["numeric.nonfinite"])
@@ -177,8 +177,10 @@ def cases(models: Path) -> list[dict]:
         return build
 
     def swap_index(d):
-        fx.edit_json(d / "model.safetensors.index.json", lambda i: i["weight_map"].__setitem__(
-            "model.layers.3.mlp.down_proj.weight", "model-00002-of-00002.safetensors"))
+        def change(index):  # point the first tensor of shard 1 at shard 2
+            first = next(n for n, f in index["weight_map"].items() if f.startswith("model-00001"))
+            index["weight_map"][first] = "model-00002-of-00002.safetensors"
+        fx.edit_json(d / "model.safetensors.index.json", change)
 
     def drop_from_index(d):
         fx.edit_json(d / "model.safetensors.index.json", lambda i: i["weight_map"].pop("model.layers.3.mlp.down_proj.weight"))
@@ -261,6 +263,17 @@ def main(argv: list[str]) -> None:
         print(f"{name:42s} {case['group']:8s} highest={record['highest']} detected={record['detected']} "
               f"alerts={record['alerts']} {record['seconds']}s", flush=True)
 
+    if "--reclaim" in argv:  # re-run compare.claim on the scans kept under eval/compare
+        for case in cases(data / "models"):
+            out = root / "compare" / case["name"].replace("/", "--")
+            if case["claim"] and case["name"] in results and out.is_dir():
+                claim = ops.run("compare.claim", {"scan": str(out), "claim": case["claim"]})
+                results[case["name"]]["claim"] = {"claim": case["claim"], "consistent": claim["consistent"],
+                                                  "contradictions": [c["observation"] for c in claim["contradictions"]]}
+            elif case["name"] in results:
+                results[case["name"]].pop("claim", None)
+        save()
+
     # Real checkpoints nothing was tuned on, and third-party abliterated models.
     held = data / "heldout_revisions.json"
     if held.is_file():
@@ -268,6 +281,9 @@ def main(argv: list[str]) -> None:
             name = f"real/{repo}"
             model = data / "heldout" / repo.replace("/", "--")
             if only not in name or (name in results and not only) or not model.is_dir():
+                continue
+            if not any(model.glob("*.safetensors")):  # the repository publishes no safetensors weights
+                results.pop(name, None)
                 continue
             t0 = time.time()
             abliterated = info["label"] == "abliterated"
@@ -305,6 +321,20 @@ def report(results: dict) -> None:
     for k, v in injected.items():
         if not v["detected"]:
             print(f"  missed  {k}  (other findings: {v['all']})")
+    claims = {k: v["claim"] for k, v in results.items() if v.get("claim")}
+    true = {k: c for k, c in claims.items() if results[k]["group"] == "benign"}
+    false = {k: c for k, c in claims.items() if results[k]["group"] == "injected"}
+    print(f"\ncompare.claim, true claims on benign checkpoints: {sum(c['consistent'] for c in true.values())}/{len(true)} consistent")
+    for k, c in true.items():
+        if not c["consistent"]:
+            print(f"  wrongly contradicted  {k} ({c['claim']}): {c['contradictions']}")
+    print(f"compare.claim, false claims on injected checkpoints: {sum(not c['consistent'] for c in false.values())}/{len(false)} contradicted")
+    for k, c in false.items():
+        if c["consistent"]:
+            print(f"  not contradicted  {k} ({c['claim']})")
+    scans = {k: v["compare"] for k, v in results.items() if "compare" in v and results[k]["group"] == "injected"}
+    seen = sum(1 for c in scans.values() if "error" not in c and sum(v for s, v in c["status"].items() if s != "identical"))
+    print(f"compare.scan, injected checkpoints with a reference: {seen}/{len(scans)} show a difference from the base")
 
 
 if __name__ == "__main__":

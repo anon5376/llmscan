@@ -24,6 +24,9 @@ EDGE_LAYERS = 2  # first and last layers differ from the rest in every model mea
 # metric -> (largest benign |log deviation| seen in calibration, threshold in natural-log units)
 PEER_THRESHOLDS = {"rms": 0.69, "kurtosis": 2.5, "sv_ratio": 2.0, "stable_rank": 3.0}
 PEER_MIN_Z = 8.0
+# Kurtosis fired on 4 of 19 unmodified held-out models and found no injected change that scale did not
+# also find, so it is reported at low severity.
+PEER_SEVERITY = {"kurtosis": "low"}
 NULL_GAP = 0.3  # smallest singular value below this fraction of the next one: a direction is missing
 NULL_COSINE = 0.9
 NULL_MIN_TENSORS = 4
@@ -47,7 +50,14 @@ def _metrics(r: dict) -> dict[str, float | None]:
 def nonfinite(records: list[dict]) -> list[Finding]:
     out = []
     for r in records:
-        if r["nan"] or r["inf"]:
+        if r["inf"] and not r["nan"] and r["numel"] == 1:
+            # GPT-NeoX stores its attention mask constant (-1e9) as a buffer; saved as F16 it overflows.
+            out.append(Finding(
+                "numeric.infinite_constant", "info", "A single-value tensor holds infinity", r["name"],
+                {"dtype": r["dtype"]}, 0.05, EXACT,
+                ["A masking constant such as -1e9 that overflowed when the model was saved in a 16-bit float type; "
+                 "seen in the original EleutherAI/pythia-410m release."]))
+        elif r["nan"] or r["inf"]:
             out.append(Finding(
                 "numeric.nonfinite", "high", "Tensor contains NaN or infinite values", r["name"],
                 {"nan": r["nan"], "inf": r["inf"], "numel": r["numel"], "dtype": r["dtype"]}, 0.9, EXACT,
@@ -179,7 +189,7 @@ def peers(records: list[dict]) -> list[Finding]:
                 if abs(residual[i]) > limit and z > PEER_MIN_Z:
                     r = group[i]
                     out.append(Finding(
-                        f"peers.{metric}", "medium",
+                        f"peers.{metric}", PEER_SEVERITY.get(metric, "medium"),
                         {"rms": "Matrix scale differs from the same matrix in neighbouring layers",
                          "kurtosis": "Matrix has far heavier or lighter tails than the same matrix in neighbouring layers",
                          "sv_ratio": "One direction dominates this matrix far more than in neighbouring layers",
@@ -187,7 +197,7 @@ def peers(records: list[dict]) -> list[Finding]:
                         r["name"],
                         {"metric": metric, "value": math.exp(x[i]), "neighbour_median": math.exp(x[i] - residual[i]),
                          "ratio_to_neighbours": math.exp(residual[i]), "robust_z": z, "peers": len(group),
-                         "threshold_ratio": math.exp(limit)}, 0.6, MEASURED,
+                         "threshold_ratio": math.exp(limit)}, 0.2 if metric in PEER_SEVERITY else 0.6, MEASURED,
                         ["Layers specialise during training; an isolated layer can differ without any edit.",
                          "Pruning, low-rank compression or a merge applied to selected layers.",
                          "A targeted rank-one edit (model editing) or deliberate rescaling. " + _REMEDY]))

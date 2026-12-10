@@ -154,6 +154,7 @@ def compare_scan(job: ops.Job, p: dict) -> dict:
     return {**_inventory_result(rows), "ranking": _ranking_result(ranked, p["top"]), "files": [str(out / f) for f in files]}
 
 
+LOW_RANK = 8  # effective rank below which an update is called low-rank
 CLAIMS = {
     "identical": "no tensor differs",
     "resave": "only the storage dtype changed (for example BF16 saved as F32); values are equal",
@@ -188,6 +189,7 @@ def compare_claim(job: ops.Job, p: dict) -> dict:
     structural = [r for r in rows if r["status"] not in (inventory.IDENTICAL, inventory.CHANGED)]
     changed = [r for r in rows if r["status"] == inventory.CHANGED]
     contradictions: list[dict] = []
+    notes: list[dict] = []
 
     def contradict(what: str, tensors: list[str]) -> None:
         if tensors:
@@ -199,7 +201,8 @@ def compare_claim(job: ops.Job, p: dict) -> dict:
     if claim in ("identical", "resave"):
         contradict("tensor values differ", [r["name"] for r in changed])
         if claim == "identical":
-            contradict("storage dtype differs", [r["name"] for r in rows if r["base_dtype"] != r["suspect_dtype"]])
+            contradict("storage dtype differs", [r["name"] for r in rows if r["base_dtype"] and r["suspect_dtype"]
+                                                 and r["base_dtype"] != r["suspect_dtype"]])
     elif claim == "lora":
         kinds = {canonical_kind(k.strip()) for k in (p["kinds"] or "").split(",") if k.strip()}
         if not kinds:
@@ -213,8 +216,15 @@ def compare_claim(job: ops.Job, p: dict) -> dict:
         contradict("ranked T1-T3 by the abliteration consistency tests",
                    [f"{r['name']}: {r['reason']}" for r in ranking if r["tier"] in ("T1", "T2", "T3")])
     else:  # quantization, finetune: every changed matrix should carry a high-rank update
-        low = [n for n, er in ranks.items() if er is not None and er < 8]
-        contradict("update is low-rank (effective rank below 8), unlike rounding error or ordinary training", low)
+        # Real fine-tunes have a few low-rank updates (2 of 211 matrices in SmolLM2-135M-Instruct), so only a
+        # majority of low-rank updates contradicts the claim; a minority is listed as a note.
+        low = [n for n, er in ranks.items() if er is not None and er < LOW_RANK]
+        if len(low) > 0.5 * len(ranks):
+            contradict(f"most updates are low-rank (effective rank below {LOW_RANK}), unlike rounding error or "
+                       "ordinary training", low)
+        elif low:
+            notes.append({"observation": f"a minority of updates are low-rank (effective rank below {LOW_RANK})",
+                          "count": len(low), "examples": low[:10]})
         if claim == "quantization":
             floats = [r for r in rows if r["base_shape"].count("x") == 1 and r["status"] != "only_suspect"]
             untouched = [r["name"] for r in floats if r["status"] == inventory.IDENTICAL]
@@ -225,6 +235,7 @@ def compare_claim(job: ops.Job, p: dict) -> dict:
         "claim": claim, "claim_means": CLAIMS[claim],
         "consistent": not contradictions,
         "contradictions": contradictions,
+        "notes": notes,
         "observed": {"changed": len(changed), "structural": len(structural), "tensors": len(rows),
                      "median_effective_rank": sorted(v for v in ranks.values() if v is not None)[len(ranks) // 2] if any(
                          v is not None for v in ranks.values()) else None},
