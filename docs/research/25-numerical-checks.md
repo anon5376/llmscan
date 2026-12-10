@@ -139,6 +139,35 @@ guarantee in practice (file 26 §2).
   positives, because any dense perturbation erases the file-wide low-bit bias. This needs clean
   peers; a mark on every tensor is not flagged.
 
+## What the held-out replication found (file 28, Preliminary)
+
+Five held-out models (Qwen3-0.6B, Qwen2.5-0.5B-Instruct, pythia-160m, TinyLlama-1.1B-Chat,
+SmolLM2-360M), seeds 0-2, at commit `199a62c`. Only the P12 rerun below was repeated by this team.
+
+| Prediction | Held-out models passing | Note |
+|---|---|---|
+| P1, P2, P3, P4b, P6, P11 | 5/5 | P2 informed-verifier, P3 decoding and P4c pass by construction |
+| P4a | 2/5 | BF16 hosts coarser than the mark; 7 s.e. residual on Qwen3-0.6B unexplained |
+| P4c, P7, P9 | 4/4 applicable | |
+| P5 Gaussian | 0/5 | criterion unsatisfiable: s1/s2 > 1.1 needs 1.56× the threshold |
+| P5 real | 4/5 | Qwen3-0.6B: spike is top direction in 1-2 of 8 matrices |
+| P8 | 1/5 | 1.35-1.98×; TinyLlama 4.5× |
+| P10 | 4/5 | pythia-160m KL 1.6e-3 nats/token, 16× the registered bound |
+| P12 | 3/4, then 4/4 | Qwen3-0.6B failed from a head-width bug in the check; fixed, rerun: 4.5e-05 |
+
+- **Checks that cannot fail** on any model: the "informed verifier, zero errors" clauses of P2
+  and P9 (decoded from the mark itself), P3 decoding and P2 synthetic (no model data), P4c (an
+  identity of round-to-nearest). They verify arithmetic, not a property of real weights.
+- **P3 cost is vacuous on the held-out models**: the erasing noise is 0.96-2.49× the weights'
+  own rms.
+- **Qwen's low-bit bias** appears in Qwen base releases (Qwen1.5 to Qwen3) and in no Instruct
+  release or non-Qwen model sampled. No float32-to-BF16 cast reproduces it; a toy simulation of
+  parameters updated in BF16 does (0.37-0.45 against 0.43). The mechanism is an inference: the
+  training code was not available. So P1's premise fails for a model family, not one file.
+- **GGUF**: the official F16 GGUF of Qwen2.5-0.5B-Instruct fails P1 (16 of 170 tensors) and is
+  in a different gauge from its SafeTensors sibling (norm gains moved into reader columns).
+  Q8_0 files have no float matrix; `theory_checks` exits 1 on them.
+
 ## What these checks do not show
 
 - All marks here were embedded by this team with known keys. Nothing here is a blind result;

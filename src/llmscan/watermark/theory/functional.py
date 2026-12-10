@@ -65,11 +65,18 @@ def _targets(model, min_elements: int):
     return out
 
 
+def _load(path):
+    if Path(path).is_file() and Path(path).suffix == ".gguf":
+        raise ops.OperationError("this operation runs the model through transformers and needs a Hugging Face "
+                                 "directory; GGUF files are not supported")
+    return runtime.load(path, device="cpu", dtype="float32")
+
+
 def leak(path: str | Path, text: str | None = None, tokens: int = 1024, seed: int = 0, users: float = 2.0 ** 64,
          amplitudes=(1e-3, 3e-3, 1e-2, 3e-2), noise=(0.01, 0.03, 0.1, 0.3), min_elements: int = 100_000, job=None) -> dict:
     """P3 and P10: what a dense +-eps mark and isotropic noise cost, and how much a mark leaks per token."""
     torch = runtime._torch()
-    model = runtime.load(path, device="cpu", dtype="float32")
+    model = _load(path)
     windows = _windows(model, text or DEFAULT_TEXT * 8, tokens)
     params = _targets(model, min_elements)
     clean = {name: p.detach().clone() for name, p in params}
@@ -122,7 +129,7 @@ def leak(path: str | Path, text: str | None = None, tokens: int = 1024, seed: in
 def symmetries(path: str | Path, text: str | None = None, seed: int = 0, job=None) -> dict:
     """P12: the function-preserving maps of file 20, applied to a real Llama-layout model."""
     torch = runtime._torch()
-    model = runtime.load(path, device="cpu", dtype="float32")
+    model = _load(path)
     m = model.model
     try:
         layers, cfg = m.model.layers, m.config
@@ -131,7 +138,7 @@ def symmetries(path: str | Path, text: str | None = None, seed: int = 0, job=Non
     except AttributeError:
         raise ops.OperationError("symmetry checks support Llama-layout models (gate/up/down MLP, q/k/v/o attention)") from None
     d = cfg.hidden_size
-    dh = d // heads
+    dh = layers[0].self_attn.v_proj.weight.shape[0] // kv  # not d // heads: Qwen3 has head_dim != d / heads
     ids = model.tokenizer((text or DEFAULT_TEXT)[:1500], return_tensors="pt").input_ids[:, :128]
     gen = torch.Generator().manual_seed(seed)
     state = {k: v.detach().clone() for k, v in m.state_dict().items()}

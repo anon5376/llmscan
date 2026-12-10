@@ -352,7 +352,7 @@ def balance(ckpt) -> dict:
         rows.append({"layer": layer, "mean": float(b.mean()), "std": float(b.std()), "neurons": int(b.size)})
     if not rows:
         return {"id": "P7", "claim": "Proposition 22.7: scaling gauge", "applicable": False, "pass": None,
-                "reason": "no SwiGLU (gate/up/down) layers in this checkpoint"}
+                "reason": "no mlp.gate_proj/up_proj/down_proj tensors (GGUF tensor names are not recognised)"}
     frac = float(np.mean([r["std"] < 0.5 for r in rows]))
     return {"id": "P7", "claim": "Proposition 22.7: training leaves a concentrated scaling gauge", "applicable": True,
             "layers": rows, "fraction_of_layers_with_std_below_0.5": frac,
@@ -391,7 +391,7 @@ def alignment(ckpt, seed: int = 0, layer_index: int | None = None) -> dict:
     layers = _swiglu_layers(ckpt)
     if not layers:
         return {"id": "P9", "claim": "Proposition 23.1: re-alignment", "applicable": False, "pass": None,
-                "reason": "no SwiGLU (gate/up/down) layers in this checkpoint"}
+                "reason": "no mlp.gate_proj/up_proj/down_proj tensors (GGUF tensor names are not recognised)"}
     layer, gate_n, up_n, down_n = layers[len(layers) // 2 if layer_index is None else layer_index]
     rng = np.random.default_rng(seed)
     gate, up, down = (ckpt.to_float32(x) for x in (gate_n, up_n, down_n))
