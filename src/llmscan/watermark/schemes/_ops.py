@@ -112,6 +112,7 @@ def scheme_calibrate(job: ops.Job, p: dict) -> dict:
      P("suite", "json", "list of transformations; default is the standard suite", default=None, advanced=True),
      P("keep", "bool", "keep transformed checkpoints", default=False, advanced=True)],
     writes=True, experimental=True, requires=("torch", "transformers"))
+@_patch.withholds_undo
 def scheme_bench(job: ops.Job, p: dict) -> dict:
     return schemes.bench(p["scheme"], p["model"], p["workdir"], p["key"], p["eval_text"], p["train_text"],
                          p["embed_options"], None, p["suite"], p["tokens"], p["keep"], job)

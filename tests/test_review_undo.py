@@ -93,6 +93,8 @@ class UndoWithheld(unittest.TestCase):
         by_name = {o.name: o for o in ops.all_operations()}
         for name in names:
             self.assertIn("undo", {p.name for p in by_name[name].params}, name)
+        for name in names | {"watermark.scheme_bench"}:  # the benchmark keeps marked and attacked copies in its workdir
+            self.assertIs(getattr(by_name[name].fn, "__wrapped__", None) is not None, True, name)
         outputs = {
             "watermark.blind_remove_numeric": {"model": str(self.marked), "pattern": "*layers.1.*"},
             "watermark.blind_remove_symmetry": {"model": str(self.marked)},
