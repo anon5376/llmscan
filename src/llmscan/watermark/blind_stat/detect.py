@@ -56,6 +56,9 @@ ALTERNATIVES = [
     "conversion between float formats, or dequantisation of an integer-quantised model",
     "a targeted weight edit (model editing, ablation, pruning) of some tensors",
     "untrained or duplicated rows in vocabulary matrices",
+    "known false positives on unmarked models (review R2, open): compress.quantize to a 4-bit grid and compress.prune at "
+    "50% sparsity of SmolLM2-135M both gave watermark-evidence (p = 0.0 and p = 1.7e-76), as did the output of "
+    "watermark.blind_stat_sanitize; a quantised, pruned or sanitised checkpoint must not be read as marked on this result",
 ]
 ASSUMPTIONS = [
     "only this checkpoint was read; no reference, key or verifier",
