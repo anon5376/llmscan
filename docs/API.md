@@ -173,6 +173,14 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 
 | operation | safetensors | safetensors-sharded | hf-dir | gguf | gguf-quantized |
 |---|:-:|:-:|:-:|:-:|:-:|
+| `compress.apply_lora` | not declared | not declared | not declared | not declared | not declared |
+| `compress.calibrate` | not declared | not declared | not declared | not declared | not declared |
+| `compress.extract_lora` | not declared | not declared | not declared | not declared | not declared |
+| `compress.lowrank` | not declared | not declared | not declared | not declared | not declared |
+| `compress.prune` | not declared | not declared | not declared | not declared | not declared |
+| `compress.prune_structured` | not declared | not declared | not declared | not declared | not declared |
+| `compress.quant_error` | not declared | not declared | not declared | not declared | not declared |
+| `compress.quantize` | not declared | not declared | not declared | not declared | not declared |
 | `convert.precision` | not declared | not declared | not declared | not declared | not declared |
 | `convert.requantize` | not declared | not declared | not declared | not declared | not declared |
 | `eval.compare` | not declared | not declared | not declared | not declared | not declared |
@@ -208,6 +216,18 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `lab.patch` | not declared | not declared | not declared | not declared | not declared |
 | `lab.replay` | not declared | not declared | not declared | not declared | not declared |
 | `lab.trace` | not declared | not declared | not declared | not declared | not declared |
+| `merge.behavior` | not declared | not declared | not declared | not declared | not declared |
+| `merge.breadcrumbs` | not declared | not declared | not declared | not declared | not declared |
+| `merge.dare` | not declared | not declared | not declared | not declared | not declared |
+| `merge.diff` | not declared | not declared | not declared | not declared | not declared |
+| `merge.interaction` | not declared | not declared | not declared | not declared | not declared |
+| `merge.linear` | not declared | not declared | not declared | not declared | not declared |
+| `merge.order_test` | not declared | not declared | not declared | not declared | not declared |
+| `merge.restore` | not declared | not declared | not declared | not declared | not declared |
+| `merge.slerp` | not declared | not declared | not declared | not declared | not declared |
+| `merge.sweep` | not declared | not declared | not declared | not declared | not declared |
+| `merge.task_arithmetic` | not declared | not declared | not declared | not declared | not declared |
+| `merge.ties` | not declared | not declared | not declared | not declared | not declared |
 | `modify.ablate` | not declared | not declared | not declared | not declared | not declared |
 | `modify.ablate_search` | not declared | not declared | not declared | not declared | not declared |
 | `modify.compare` | not declared | not declared | not declared | not declared | not declared |
@@ -270,6 +290,161 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.theory_symmetries` | not declared | not declared | not declared | not declared | not declared |
 
 ## Operation reference
+
+### `compress.apply_lora`
+
+Merge a LoRA adapter (PEFT format) into a copy of the base weights
+
+writes files
+
+W' = W + scale * (alpha / r) * B A for each adapted module. Peak memory: one matrix as float64.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the base model |
+| `adapter` | path | required | adapter directory, or its adapter_model.safetensors |
+| `scale` | float | `1.0` | strength: 1 applies the adapter as trained, 0 leaves the base unchanged |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `compress.calibrate`
+
+Record input-feature norms of every linear layer on sample text (for Wanda pruning)
+
+writes files · requires `torch`, `transformers`
+
+For each linear layer, sqrt(sum over tokens of x_j^2) per input feature j, stored under the
+name of the layer's weight tensor. Peak memory: the loaded model plus one window of activations.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory to run |
+| `text` | path | required | UTF-8 text file used as calibration data |
+| `out` | path | required | output .safetensors file of norms |
+| `tokens` | int (≥ 16) | `8192` | number of tokens read from the start of the text |
+| `window` | int (≥ 8) | `512` | tokens per forward pass (advanced) |
+| `device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+### `compress.extract_lora`
+
+Extract a LoRA adapter (PEFT format) from the difference between a fine-tune and its base
+
+writes files
+
+delta = U S V^T; lora_B = U_r sqrt(S_r), lora_A = sqrt(S_r) V_r^T, lora_alpha = r (scale 1).
+
+Only linear-layer weight matrices are captured (PEFT has no adapter for norms and biases);
+embeddings and the output head are left out unless selected. Everything else that differs is
+listed under `not_captured`. Peak memory: the factors of all captured matrices
+(r (m + n) float32 each) plus one delta and its Gram matrix.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the fine-tuned model |
+| `base` | path | required | the model it was fine-tuned from |
+| `out` | path |  | output adapter directory (must not exist) |
+| `rank` | int (≥ 1) | `16` | LoRA rank |
+| `dry_run` | bool | `false` | report the captured energy without writing |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+
+### `compress.lowrank`
+
+Replace matrices (or their change from a base) by a low-rank approximation
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model to compress |
+| `base` | path |  | if given, approximate only the change from this base |
+| `rank` | int (≥ 0) |  | rank kept per matrix |
+| `energy` | float (≥ 0, ≤ 1) |  | instead of a rank: keep the smallest rank holding this fraction of squared singular values |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `compress.prune`
+
+Prune individual weights to zero by magnitude or by a calibrated score
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model to prune |
+| `sparsity` | float (≥ 0, ≤ 1) | required | fraction of the selected weights set to zero |
+| `method` | `magnitude` \| `wanda` | `magnitude` | how weights are scored |
+| `scope` | `tensor` \| `row` \| `global` | `tensor` | weights are compared within each tensor, each output row, or across all selected tensors |
+| `calibration` | path |  | input-norm file from compress.calibrate (needed by method=wanda) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `compress.prune_structured`
+
+Prune whole MLP neurons or attention heads with the lowest weight norms
+
+writes files
+
+Without calibration, the score of an MLP neuron is |its input rows| * |its output column| and
+the score of a head is |its output projection columns| * |its query rows|. With calibration,
+the score is the norm of what the unit writes on the calibration text: for a neuron
+|activation| * |output column|, for a head the root sum of squares of that over its columns.
+Removed units are zeroed in place, which removes their contribution exactly
+(act(0) * 0 = 0 for gated MLPs, gelu(0) = 0 with the bias zeroed).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model to prune |
+| `target` | `mlp` \| `heads` | `mlp` | what to remove |
+| `fraction` | float (≥ 0, ≤ 1) | required | fraction of the neurons (or heads) removed in each selected layer |
+| `layers` | str |  | layer indices to prune, e.g. '0-3,7' (default: all) (advanced) |
+| `calibration` | path |  | input-norm file from compress.calibrate: score units by activation, not weights alone |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `compress.quant_error`
+
+Measure the round-trip error of each tensor on BF16, F16, int8 and 4-bit grids
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model to analyse |
+| `grids` | json | `["bf16", "f16", "int8", "int8_row", "int4_row", "q8_0", "q4_0", "nf4"]` | grids to test, from: bf16, f16, int8, int8_row, int4_row, q8_0, q4_0, nf4 |
+| `worst` | int (≥ 0) | `5` | how many of the worst tensors to list per grid (advanced) |
+| `per_tensor` | bool | `false` | include the full per-tensor table |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+
+### `compress.quantize`
+
+Round weights to a quantization grid, stored in the original dtype, to measure its effect
+
+writes files
+
+Selects all matrices (including embeddings) unless narrowed; vectors stay as they are, as in GGUF.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model to round |
+| `grid` | `bf16` \| `f16` \| `int8` \| `int8_row` \| `int4_row` \| `q8_0` \| `q4_0` \| `nf4` | required | target grid |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
 
 ### `convert.precision`
 
@@ -839,6 +1014,272 @@ requires `torch`, `transformers`
 | `top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
 | `device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
 | `dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+### `merge.behavior`
+
+Compare models on the same text and prompts: perplexity, divergence from a reference, samples
+
+requires `torch`, `transformers`
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to score: a JSON list of model directories |
+| `reference` | path |  | model the others are compared with (default: the first) |
+| `text` | path |  | UTF-8 text file to score (perplexity, KL) |
+| `tokens` | int (≥ 16) | `4096` | number of tokens read from the start of the text |
+| `window` | int (≥ 8) | `512` | tokens per forward pass (advanced) |
+| `prompts` | json | `[]` | prompts to continue greedily: a JSON list of strings |
+| `max_new_tokens` | int (≥ 1) | `40` | length of each continuation (advanced) |
+| `chat` | bool | `false` | wrap prompts in the model's chat template |
+| `device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+### `merge.breadcrumbs`
+
+Model Breadcrumbs: drop the smallest and the largest task-vector entries
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `base` | path | required | the common ancestor the models were fine-tuned from |
+| `weights` | json |  | one weight per model (default: all 1) |
+| `density` | float (≥ 0, ≤ 1) | `0.9` | fraction of each task vector's entries kept |
+| `gamma` | float (≥ 0, ≤ 1) | `0.01` | fraction of the largest-magnitude entries dropped |
+| `lambda` | float | `1.0` | scale applied to the combined task vector |
+| `normalize` | bool | `false` | divide by the sum of the weights (advanced) |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.dare`
+
+DARE: randomly drop task-vector entries and rescale the rest
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `base` | path | required | the common ancestor the models were fine-tuned from |
+| `weights` | json |  | one weight per model (default: all 1) |
+| `density` | float (≥ 0, ≤ 1) | `0.5` | fraction of each task vector's entries kept |
+| `lambda` | float | `1.0` | scale applied to the combined task vector |
+| `consensus` | bool | `false` | also elect signs as TIES does (DARE-TIES) |
+| `rescale` | bool | `true` | divide kept entries by the density (advanced) |
+| `normalize` | bool | `false` | divide by the (agreeing) weights (advanced) |
+| `seed` | int | `0` | seed of the drop masks |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.diff`
+
+Describe how a fine-tune differs from its base: size, rank and energy of each tensor's delta
+
+Peak memory: one delta as float32 plus min(m, n)^2 doubles.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the fine-tuned or modified model |
+| `base` | path | required | the model it came from |
+| `ranks` | json | `[1, 8, 32, 128]` | ranks at which to report the captured energy |
+| `csv` | path |  | also write the per-tensor table to this CSV file |
+| `spectrum` | bool | `true` | compute singular value statistics (slower) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+
+### `merge.interaction`
+
+Measure how two modifications of one base overlap, conflict and depend on order
+
+**experimental**
+
+Weight-space interaction of two modifications. Streams 8 MiB blocks; holds no tensor.
+
+For deltas dA = A - base and dB = B - base:
+  overlap           tensors both changed, and the fraction of entries both changed
+  cosine            <dA, dB> / (|dA| |dB|): 0 means the edits are orthogonal
+  sign_conflict     of the entries both changed, the fraction where the signs disagree
+  order_dependence  |AB - BA| / (0.5 (|AB - base| + |BA - base|)); 0 means the edits commute
+  non_additivity    |(AB - base) - dA - dB| / (|dA| + |dB|); 0 means the effects simply add
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `base` | path | required | the unmodified model |
+| `a` | path | required | base with modification A |
+| `b` | path | required | base with modification B |
+| `ab` | path |  | base with A applied, then B |
+| `ba` | path |  | base with B applied, then A |
+| `per_tensor` | bool | `false` | include the per-tensor table (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+
+### `merge.linear`
+
+Weighted average of two or more models
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `weights` | json |  | one weight per model (default: all 1) |
+| `normalize` | bool | `true` | divide by the sum of the weights (advanced) |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.order_test`
+
+Apply two operations in both orders and measure how they interact
+
+**experimental** · writes files
+
+Writes a = A(model), b = B(model), ab = B(A(model)), ba = A(B(model)) and runs
+`merge.interaction` on them. With `text` or `prompts` (and the runtime extra) it also scores
+all five models, and reports how far the combined perplexity change is from the sum of the
+separate changes in log space. Disk: four copies of the model.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the starting model |
+| `first` | json | required | operation A as {"op": name, "params": {...}} |
+| `second` | json | required | operation B, same form |
+| `workdir` | path | required | new directory that receives a, b, ab and ba |
+| `text` | path |  | UTF-8 text file to score (perplexity, KL) |
+| `tokens` | int (≥ 16) | `4096` | number of tokens read from the start of the text |
+| `window` | int (≥ 8) | `512` | tokens per forward pass (advanced) |
+| `prompts` | json | `[]` | prompts to continue greedily: a JSON list of strings |
+| `max_new_tokens` | int (≥ 1) | `40` | length of each continuation (advanced) |
+| `chat` | bool | `false` | wrap prompts in the model's chat template |
+| `device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+### `merge.restore`
+
+Restore chosen tensors, layers or kinds of a model from a reference
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the modified model |
+| `reference` | path | required | the model to restore from (same architecture) |
+| `alpha` | float (≥ 0, ≤ 1) | `1.0` | 1 restores fully; smaller values move part of the way to the reference |
+| `min_rel_change` | float (≥ 0) | `0.0` | restore only tensors whose relative distance from the reference is at least this (advanced) |
+| `max_rel_change` | float (≥ 0) |  | restore only tensors whose relative distance from the reference is at most this (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.slerp`
+
+Spherical interpolation between two models
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `t` | json | `0.5` | 0 gives the first model, 1 the second; a list is a gradient from the first layer to the last |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.sweep`
+
+Run one writing operation at several values of a parameter and measure each result
+
+writes files · requires `torch`, `transformers`
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `op` | str | required | operation to run, e.g. merge.slerp or compress.prune |
+| `params` | json | required | its parameters; '@model' is not needed, give them as you would to the operation |
+| `vary` | str | required | name of the parameter to vary |
+| `values` | json | required | values to try: a JSON list |
+| `reference` | path | required | model the results are compared with |
+| `workdir` | path | required | new directory that receives one output per value |
+| `keep` | bool | `false` | keep the outputs after measuring them |
+| `text` | path |  | UTF-8 text file to score (perplexity, KL) |
+| `tokens` | int (≥ 16) | `4096` | number of tokens read from the start of the text |
+| `window` | int (≥ 8) | `512` | tokens per forward pass (advanced) |
+| `prompts` | json | `[]` | prompts to continue greedily: a JSON list of strings |
+| `max_new_tokens` | int (≥ 1) | `40` | length of each continuation (advanced) |
+| `chat` | bool | `false` | wrap prompts in the model's chat template |
+| `device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+### `merge.task_arithmetic`
+
+Add weighted task vectors (model - base) to the base
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `base` | path | required | the common ancestor the models were fine-tuned from |
+| `weights` | json |  | one weight per model (default: all 1) |
+| `lambda` | float | `1.0` | scale applied to the combined task vector |
+| `normalize` | bool | `false` | divide by the sum of the weights (advanced) |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
+
+### `merge.ties`
+
+TIES: trim task vectors, elect signs, average the agreeing entries
+
+writes files
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | models to merge: a JSON list of paths (or cached Hugging Face ids) |
+| `base` | path | required | the common ancestor the models were fine-tuned from |
+| `weights` | json |  | one weight per model (default: all 1) |
+| `density` | float (≥ 0, ≤ 1) | `0.2` | fraction of each task vector's entries kept |
+| `lambda` | float | `1.0` | scale applied to the combined task vector |
+| `normalize` | bool | `true` | average over the models that agree with the elected sign (else sum) (advanced) |
+| `like` | path |  | model whose files, dtypes, config and tokenizer the output copies (default: the first model) (advanced) |
+| `include` | str |  | comma-separated glob patterns of tensor names to act on (default: every float tensor) (advanced) |
+| `exclude` | str |  | comma-separated glob patterns of tensor names to leave alone (advanced) |
+| `layers` | str |  | layer indices to act on, e.g. '0-3,7' (default: all, and tensors outside the layer stack) (advanced) |
+| `kinds` | str |  | comma-separated matrix kinds to act on, e.g. 'q_proj,down_proj' (advanced) |
+| `per_tensor` | bool | `false` | include per-tensor statistics in the result (advanced) |
+| `out` | path |  | output checkpoint (a new file, or a new directory for a model directory) |
+| `dry_run` | bool | `false` | report what would change without writing |
 
 ### `modify.ablate`
 

@@ -49,6 +49,7 @@ MODULES = [
     "llmscan.watermark.forensics",
     "llmscan.watermark.collusion",
     "llmscan.eval",
+    "llmscan.merge",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}
