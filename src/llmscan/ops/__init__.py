@@ -55,6 +55,8 @@ class Cancelled(Exception):
 
 @dataclass(frozen=True)
 class Param:
+    """One declared parameter of an operation: its name, type, help, default and limits."""
+
     name: str
     type: str  # one of PARAM_TYPES
     help: str = ""
@@ -128,6 +130,8 @@ class Job:
 
 @dataclass(frozen=True)
 class Operation:
+    """A registered operation: metadata front ends render, and the function that runs it."""
+
     name: str  # "<group>.<verb>", e.g. "inspect.summary"
     summary: str
     params: tuple[Param, ...]
@@ -290,6 +294,7 @@ def load_all() -> None:
 
 
 def all_operations() -> list[Operation]:
+    """Every registered operation, sorted by name (loads built-in modules and plugins on first use)."""
     load_all()
     return [_REGISTRY[n] for n in sorted(_REGISTRY)]
 
@@ -303,11 +308,13 @@ def groups() -> dict[str, list[Operation]]:
 
 
 def unavailable() -> dict[str, str]:
+    """Modules and plugins that could not be loaded, with the reason."""
     load_all()
     return dict(_UNAVAILABLE)
 
 
 def get(name: str) -> Operation:
+    """The operation called `name`; `OperationError` (with close matches) if there is none."""
     load_all()
     try:
         return _REGISTRY[name]
@@ -320,6 +327,7 @@ def get(name: str) -> Operation:
 
 
 def run(name: str, params: dict | None = None, job: Job | None = None) -> Any:
+    """Validate `params` and run operation `name` in this process; returns its JSON-serialisable result."""
     op = get(name)
     return op.fn(job or Job(), op.validate(params or {}))
 
@@ -410,8 +418,9 @@ def reset() -> None:
     """Forget every registration and load state. For tests and for reloading plugins."""
     global _loaded
     with _lock:
-        for op in list(_REGISTRY.values()):
-            sys.modules.pop(op.fn.__module__, None)
+        for op in list(_REGISTRY.values()):  # so the next load re-imports and re-registers them
+            if op.fn.__module__ in MODULES or op.name in _ORIGIN:
+                sys.modules.pop(op.fn.__module__, None)
         _REGISTRY.clear()
         _UNAVAILABLE.clear()
         _ORIGIN.clear()

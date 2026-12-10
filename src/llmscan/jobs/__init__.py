@@ -130,7 +130,7 @@ def fingerprint(path: Path, sha256: bool = False) -> dict:
         "mtime_ns": max((f.stat().st_mtime_ns for f in files), default=0),
     }
     if sha256:
-        out["sha256"] = {str(f.relative_to(path)) if path.is_dir() else f.name: _sha256(f) for f in files}
+        out["sha256"] = {f.relative_to(path).as_posix() if path.is_dir() else ".": _sha256(f) for f in files}
     return out
 
 
@@ -167,7 +167,7 @@ def make_config(operation: str, params: dict | None = None, *, seed: int = 0, ha
             if target.exists():
                 inputs[p.name] = fingerprint(target, hash_inputs)
     config = {
-        "schema": SCHEMA, "operation": op.name, "params": params, "seed": int(seed), "cwd": str(cwd),
+        "schema": SCHEMA, "operation": op.name, "params": values, "seed": int(seed), "cwd": str(cwd),
         "created": now(), "environment": environment(), "inputs": inputs,
         "writes": op.writes, "experimental": op.experimental, "origin": op.origin,
     }

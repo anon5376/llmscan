@@ -43,6 +43,7 @@ GGUF_KEYS = {"block_count": "num_hidden_layers", "embedding_length": "hidden_siz
              "attention.head_count_kv": "num_key_value_heads", "context_length": "max_position_embeddings",
              "vocab_size": "vocab_size"}
 COMPONENTS = (  # first match wins; applied to the lower-cased tensor name
+    ("buffer", re.compile(r"attention\.bias$|attn\.bias$|masked_bias|inv_freq|position_ids")),
     ("embedding", re.compile(r"embed_tokens|token_embd|\bwte\b|\bwpe\b|embed_in|position_embd|embeddings?\.")),
     ("head", re.compile(r"lm_head|embed_out|^output\.|\bscore\b|classifier")),
     ("norm", re.compile(r"norm|\bln_?\w*\b|layernorm")),
@@ -236,7 +237,7 @@ def architecture(job: ops.Job, p: dict) -> dict:
     """Header-only. `declared` is read from `config.json` or the GGUF metadata. `derived` is
     measured from tensor names and shapes alone, so it works for a bare `.safetensors` file:
     layer stacks and their depth, the tensors of one block, embedding and vocabulary size, and
-    parameters per component (embedding, attention, mlp, norm, head, other; assigned by name
+    parameters per component (embedding, attention, mlp, norm, head, buffer, other; assigned by name
     patterns, so unusual naming lands in `other`). `disagreements` lists declared fields that
     the tensors contradict. Peak memory: the tensor index."""
     with _open(p["model"]) as ckpt:
@@ -399,9 +400,10 @@ def _stats_estimate(p: dict) -> dict:
     size = ops._path_bytes(Path(p["model"]).expanduser())
     workers = max(1, p.get("workers") or 1)
     return {"peak_memory_bytes": BASELINE_BYTES + workers * 5 * BLOCK * 8,
-            "seconds": round(size / 150e6 / min(workers, 4) * (2 if p.get("sha256") else 1), 1),
+            "seconds": round(size / 400e6 * (2 if p.get("sha256") else 1), 1),
             "notes": ["memory is independent of model size: about 40 MiB per worker above the baseline",
-                      "time assumes roughly 150 MB/s per worker from a warm page cache or an SSD"]}
+                      "time assumes roughly 400 MB/s from a warm page cache or an SSD (measured: 6.2 GB of BF16 in 13.7 s on 8 "
+                      "x86-64 cores); more workers did not shorten it in that measurement"]}
 
 
 @ops.operation(
@@ -414,7 +416,7 @@ def _stats_estimate(p: dict) -> dict:
                choices=("name", "l2_norm", "std", "abs_max", "parameters", "zero_fraction")),
      ops.Param("limit", "int", "return at most this many rows (the totals still cover every matched tensor)",
                minimum=1),
-     ops.Param("workers", "int", "tensors processed at once", default=1, minimum=1, maximum=64, advanced=True)],
+     ops.Param("workers", "int", "tensors processed at once by threads; helps when storage is the bottleneck, measured no gain from a warm cache", default=1, minimum=1, maximum=64, advanced=True)],
     formats=ALL_FORMATS, estimate=_stats_estimate, resumable=True,
 )
 def stats(job: ops.Job, p: dict) -> dict:
@@ -552,6 +554,7 @@ def tensor(job: ops.Job, p: dict) -> dict:
         if out.get("decoded") and out["min"] is not None:
             low, high = out["min"], out["max"]
             fine = np.zeros(4096, np.int64)
+            coarse = np.zeros(p["bins"], np.int64)
             head: list[float] = []
             for block in _blocks(ckpt, t):
                 job.check()
@@ -560,11 +563,11 @@ def tensor(job: ops.Job, p: dict) -> dict:
                 block = block[np.isfinite(block)] if block.dtype.kind == "f" else block
                 if high > low:
                     fine += np.histogram(block, bins=4096, range=(low, high))[0]
+                    coarse += np.histogram(block, bins=p["bins"], range=(low, high))[0]
                 else:
                     fine[0] += block.size
+                    coarse[0] += block.size
             edges = np.linspace(low, high, p["bins"] + 1)
-            coarse = np.add.reduceat(fine, np.linspace(0, 4096, p["bins"], endpoint=False).astype(int)) \
-                if high > low else np.array([int(fine.sum())] + [0] * (p["bins"] - 1))
             out["histogram"] = {"edges": [float(e) for e in edges], "counts": [int(c) for c in coarse]}
             cumulative = np.cumsum(fine)
             quantiles = {}
