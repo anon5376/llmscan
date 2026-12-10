@@ -19,7 +19,11 @@ scaling, `d_model/d_head` per unknown for a head basis) and is recovered with re
 (c) Hence `I(M; g·W' + Z | W, K) = I(M; W' + Z' | W, K)` up to the alignment error, with `Z'`
 the pulled-back noise: against V-aligning, symmetry re-randomization has zero effect.
 Against V-blind and V-informed verifiers that index parameters by position, a uniformly random
-unit permutation reduces a position-coded mark to chance.
+unit permutation reduces to chance the part of a position-coded mark that sits on the permuted
+axes. Corrected in file 90 §4: tensors and axes the permutation does not touch (attention
+matrices, embeddings, the residual-stream axis) keep their part. Measured in file 34: after
+`permute` alone, without realignment, the owner's z stays between 13 and 4735 for every fixture
+except `order`.
 
 *Proof.* (a) Unit `π(i)` of the suspect is within `max‖δ_i + z_i‖` of `r_i` and farther than
 that from every other `r_j` by the triangle inequality. (b) Linear regression. (c) `g` is then a
@@ -178,6 +182,10 @@ moves the checkpoint by the distance between unrelated training runs.
 
 *Proof.* The laws of the input are identical in the two cases. ∎
 
+Scope (file 90 §4): only the first clause is proved. The second rests on 23.5, which assumes an
+aligning verifier with no rejection radius and directions to the other copies that are uniform
+given the displacement.
+
 A removal claim is therefore always relative to a named class of schemes and verifiers, and can
 only be confirmed by the original verifier. A detector going silent after removal is not
 evidence: for the fragile-channel classes it is implied, and for the others it is uninformative.
@@ -188,7 +196,7 @@ evidence: for the fragile-channel classes it is implied, and for the others it i
 |---|---|---|---|---|
 | residue below ¼ float step off the source grid | snap to source grid | all | zero | exact (23.4a) |
 | low-bit channel | re-randomize low `b` bits | all, for content in those bits | relative `2^{b−p}` per weight | exact for that channel |
-| position-coded, any amplitude | unit permutation | V-blind, V-informed | zero | not V-aligning (23.1) |
+| position-coded on the permuted axes only, any amplitude | unit permutation | V-blind, V-informed | zero | not V-aligning (23.1); nothing for the part on other axes |
 | dense additive, amplitude `ε` | isotropic Gaussian noise / dithered requantization | all | `n/ln N` × embedder's | 23.2-23.3; curvature-shaped noise may be far cheaper, untested |
 | the same, localized to `s` coordinates | noise on those | all | `s/ln N` × embedder's | 23.3 |
 | additive weight-space mark with small `κ` | sampled-token distillation into a fresh model | all, only while `T ≲ ln N/κ` | distillation gap | 23.6; no guarantee at useful `T` |
@@ -196,6 +204,7 @@ evidence: for the fragile-channel classes it is implied, and for the others it i
 
 That universal bounded-cost blind removal is impossible is **not proved**: 23.5 bounds a norm,
 and nothing here shows that leaving a verifier's rejection radius costs capability
-(corrected after review, file 26 §3). It is **Speculation**. Removal *without detection* is
-possible exactly for marks confined to channels that the model's function does not depend on and
-that can be re-randomized or projected wholesale.
+(corrected after review, file 26 §3). It is **Speculation**. Removal *without detection* at no capability cost is
+shown here only for marks confined to channels that the model's function does not depend on and
+that can be re-randomized or projected wholesale. That these are the only such marks ("exactly",
+in an earlier wording) is not proved (file 90 §4).
