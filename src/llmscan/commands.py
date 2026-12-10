@@ -3,6 +3,7 @@
     llmscan ops                              list every operation
     llmscan ops inspect.summary              show one operation's parameters
     llmscan run inspect.summary model=PATH   run it; the result is JSON on stdout
+    llmscan app                              open the desktop app (local only)
 
 `llmscan --base ... --suspect ...` (no command) remains the original scan.
 """
@@ -14,7 +15,7 @@ import sys
 
 from llmscan import ops
 
-USAGE = "usage: llmscan ops [NAME] | llmscan run NAME [key=value ...] [--params FILE.json]"
+USAGE = "usage: llmscan ops [NAME] | llmscan run NAME [key=value ...] [--params FILE.json] | llmscan app"
 
 
 def _params(op: ops.Operation, words: list[str]) -> dict:
@@ -38,6 +39,10 @@ def _params(op: ops.Operation, words: list[str]) -> dict:
 
 def main(argv: list[str]) -> int:
     command, rest = argv[0], argv[1:]
+    if command == "app":
+        from llmscan.app import main as app_main
+
+        return app_main(rest)
     try:
         if command == "ops" and not rest:
             for op in ops.all_operations():
