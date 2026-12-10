@@ -15,7 +15,7 @@ verified before its work was merged.
 | B watermark literature and baselines | 742487aefdb54d32b0af3a457d7a75a0 | `toolkit/wmlit` | running | |
 | F theoretical limits | 209b34783bee4acaa36a0ee54f1274bf | `toolkit/wmtheory` | merged | merged; full suite 642 tests OK, 17 skipped; blind round pending |
 | E sealed fixtures | 6f839be2419347c9aa0d2f20deb7c169 | none (attachments only) | running | |
-| D1 blind detection, statistical | e480df773f614d7e9d8d34f1b10d0d2d | `toolkit/blind-stat` | running | |
+| D1 blind detection, statistical | e480df773f614d7e9d8d34f1b10d0d2d | `toolkit/blind-stat` | merged | merged; full suite 660 tests OK, 17 skipped; blind round pending |
 | D2 blind detection, functional | abef2df55fb34b67be293a497cb6dc8e | `toolkit/blind-func` | merged | merged; full suite 642 tests OK, 17 skipped; blind round pending |
 | D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | running | |
 | C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | running | |
