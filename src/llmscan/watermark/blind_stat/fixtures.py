@@ -8,6 +8,8 @@ keyed message. The blind detectors never see the secret; removal is judged by `v
 Families (published techniques keep their names):
 - lsb_replace / lsb_match: least-significant-bit steganography on the stored float codes.
 - qim / dqim: quantisation index modulation (Chen & Wornell 2001), plain and with keyed dither.
+- order: the message is the order of the hidden neurons of each MLP block (a keyed permutation
+  of the norm-sorted order). No stored value changes and the network function is identical.
 - lsb_repeat: a 256-bit identifier written over and over into consecutive least-significant bits.
 - spread / spread_gauss: additive spread spectrum (Cox et al. 1997), a keyed +-1 or Gaussian
   carrier at a fraction of the tensor's standard deviation.
@@ -30,7 +32,7 @@ from llmscan import ops
 from llmscan.checkpoint import open_checkpoint
 from llmscan.patch import apply_edit
 
-FAMILIES = ("lsb_replace", "lsb_match", "lsb_repeat", "qim", "dqim", "spread", "spread_gauss", "projection", "lowrank")
+FAMILIES = ("lsb_replace", "lsb_match", "lsb_repeat", "qim", "dqim", "spread", "spread_gauss", "projection", "lowrank", "order")
 REPEAT_BITS = 256
 CODE = {"BF16": ("<u2", None), "F16": ("<u2", "<f2"), "F32": ("<u4", "<f4")}
 PROJECTION_BITS = 256
@@ -116,7 +118,60 @@ def _top_singular(w: np.ndarray) -> float:
     return float(np.sqrt(np.linalg.eigvalsh(g)[-1]))
 
 
+def _order_blocks(ckpt) -> dict[str, dict]:
+    """{block prefix: {"members": {tensor: axis}, "anchor": tensor, "width": n}} for MLP blocks."""
+    from llmscan.watermark.blind_stat.sanitize import mlp_blocks
+
+    out: dict[str, dict] = {}
+    for name, (prefix, axis, width) in sorted(mlp_blocks(dict(ckpt.tensors)).items()):
+        b = out.setdefault(prefix, {"members": {}, "width": width})
+        b["members"][name] = axis
+        if "anchor" not in b and len(ckpt.tensors[name].shape) == 2:
+            b["anchor"] = name
+    return {p: b for p, b in out.items() if "anchor" in b}
+
+
+def _neuron_ranks(ckpt, block: dict) -> np.ndarray:
+    """Rank of each neuron's weight norm in the anchor matrix, in stored order."""
+    w = np.moveaxis(ckpt.to_float64(block["anchor"]), block["members"][block["anchor"]], 0)
+    return np.argsort(np.argsort(np.linalg.norm(w, axis=1), kind="stable"), kind="stable")
+
+
+def _order_edit(key: str):
+    cache: dict[str, np.ndarray] = {}
+
+    def edit(name, info, ckpt):
+        blocks = cache.get("blocks")
+        if blocks is None:
+            blocks = cache["blocks"] = {n: (p, b) for p, b in _order_blocks(ckpt).items() for n in b["members"]}
+        if name not in blocks or info.dtype not in CODE:
+            return None
+        prefix, b = blocks[name]
+        if prefix not in cache:
+            by_rank = np.argsort(_neuron_ranks(ckpt, b), kind="stable")
+            cache[prefix] = by_rank[rng_for(key, prefix, "order").permutation(b["width"])]
+        return np.take(ckpt.to_float32(name), cache[prefix], axis=b["members"][name])
+
+    return edit
+
+
+def _verify_order(model: str, key: str, job: ops.Job) -> dict:
+    per = {}
+    with open_checkpoint(model) as ckpt:
+        blocks = _order_blocks(ckpt)
+        for i, (prefix, b) in enumerate(blocks.items()):
+            job.report(i / len(blocks), prefix)
+            want = rng_for(key, prefix, "order").permutation(b["width"])
+            rho = float(np.corrcoef(_neuron_ranks(ckpt, b), want)[0, 1])
+            per[prefix] = rho * np.sqrt(b["width"] - 1)
+    z = sum(per.values()) / np.sqrt(max(1, len(per)))
+    return {"family": "order", "tensors": len(per), "z": round(float(z), 2), "detected": bool(z >= 6),
+            "per_tensor": {n: round(float(v), 4) for n, v in per.items()}}
+
+
 def make_edit(secret: dict):
+    if secret["family"] == "order":
+        return _order_edit(secret["key"])
     family, key = secret["family"], secret["key"]
     rate, strength = secret["rate"], secret["strength"]
     targets = set(secret["targets"])
@@ -172,7 +227,7 @@ def embed(model: str, out: str | None, family: str, key: str, strength: float = 
     if family not in FAMILIES:
         raise ops.OperationError(f"unknown family {family!r}; choose one of {', '.join(FAMILIES)}")
     with open_checkpoint(model) as ckpt:
-        targets = select_targets(ckpt, pattern, count, key)
+        targets = sorted(_order_blocks(ckpt)) if family == "order" else select_targets(ckpt, pattern, count, key)
     if not targets:
         raise ops.OperationError("no target tensors match")
     secret = {"family": family, "key": key, "strength": strength, "rate": rate, "targets": targets}
@@ -215,6 +270,8 @@ def verify(model: str, secret: dict, job: ops.Job | None = None, reference: str 
     to the key"."""
     job = job or ops.Job()
     family, key, rate, strength = secret["family"], secret["key"], secret["rate"], secret["strength"]
+    if family == "order":
+        return _verify_order(model, key, job)
     agree = total = 0
     zsum, k = 0.0, 0
     per = {}

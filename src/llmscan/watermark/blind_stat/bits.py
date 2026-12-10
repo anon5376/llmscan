@@ -43,7 +43,8 @@ def decode_table(fmt: str) -> np.ndarray:
     """float64 value of every 16-bit code of `fmt`."""
     codes = np.arange(1 << 16, dtype=np.uint32)
     if fmt == "BF16":
-        return (codes << 16).view(np.float32).astype(np.float64)
+        with np.errstate(invalid="ignore"):  # signalling NaN codes
+            return (codes << 16).view(np.float32).astype(np.float64)
     return codes.astype(np.uint16).view(np.float16).astype(np.float64)
 
 
@@ -283,7 +284,7 @@ def _finish_codes(out: TensorBits, counts: np.ndarray, fmt: str) -> None:
         out.low_profile = (prof / prof.sum()).tolist()
     if out.std > 0:
         half = _hist_range(out.std, out.max_abs)
-        idx = np.floor((vf + half) / (2 * half) * HIST_BINS).astype(np.int64)
+        idx = np.floor(np.clip(np.nan_to_num((vf + half) / (2 * half), nan=-1.0), -1.0, 2.0) * HIST_BINS).astype(np.int64)
         ok = (idx >= 0) & (idx < HIST_BINS)
         hist = np.bincount(idx[ok], weights=cf[ok], minlength=HIST_BINS)
         # The top binade inside [-R, R) has code step R / 2^(mbits+1), i.e. frequency 2^(mbits+2),

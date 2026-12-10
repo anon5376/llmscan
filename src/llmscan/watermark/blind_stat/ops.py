@@ -88,7 +88,7 @@ def sanitize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("out", "path", "output directory or file (must not exist)", required=True),
      ops.Param("secret", "path", "where to write the owner's secret (JSON)", required=True),
      ops.Param("family", "choice", "watermark family", required=True,
-               choices=("lsb_replace", "lsb_match", "lsb_repeat", "qim", "dqim", "spread", "spread_gauss", "projection", "lowrank")),
+               choices=("lsb_replace", "lsb_match", "lsb_repeat", "qim", "dqim", "spread", "spread_gauss", "projection", "lowrank", "order")),
      ops.Param("key", "str", "owner key", default="key"),
      ops.Param("strength", "float", "family-specific strength (step or amplitude in tensor standard deviations)", default=0.02, minimum=0.0),
      ops.Param("rate", "float", "share of positions used (LSB and QIM families)", default=1.0, minimum=0.0, maximum=1.0),
