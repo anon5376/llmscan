@@ -196,6 +196,11 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `steer.compose` | not declared | not declared | not declared | not declared | not declared |
 | `steer.extract` | not declared | not declared | not declared | not declared | not declared |
 | `steer.interpolate` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_attractor` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_func_scan` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_gauge` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_inert` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.canonicalize` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_bounds` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_channels` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_checks` | not declared | not declared | not declared | not declared | not declared |
@@ -1481,6 +1486,80 @@ llmscan steer interpolate A B [--flags]
 | `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
 
 ### watermark
+
+#### `llmscan watermark blind_attractor`
+
+Blind behavioural probe: do unrelated random prompts fall into one memorized continuation? Loads the model. Peak memory: the model plus one batch of 64 prompts.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan watermark blind_attractor MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+| `--prompts` | int (≥ 1) | `512` | number of random prompts |
+| `--device` | str | `auto` | torch device (advanced) |
+
+#### `llmscan watermark blind_func_scan`
+
+Run every weights-only structural blind test and combine them into one Evidence. Peak memory: one 64 MiB block.
+
+**experimental**
+
+```
+llmscan watermark blind_func_scan MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+
+#### `llmscan watermark blind_gauge`
+
+Blind test: does the MLP scale gauge sit where training would leave it? Weights only. Peak memory: one 64 MiB block.
+
+**experimental**
+
+```
+llmscan watermark blind_gauge MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+
+#### `llmscan watermark blind_inert`
+
+Blind test: do embedding rows that no token id reaches look like each other? Needs tokenizer.json. Peak memory: the unreachable rows.
+
+**experimental**
+
+```
+llmscan watermark blind_inert MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+
+#### `llmscan watermark canonicalize`
+
+Write a copy moved to a canonical point of its symmetry orbit (neuron/head order, MLP and attention scale balance). Same function up to storage rounding; erases anything stored only in the gauge. Peak memory: one decoder layer as float64.
+
+**experimental** · writes files
+
+```
+llmscan watermark canonicalize MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+| `--out` | path |  | output directory (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
 
 #### `llmscan watermark theory_bounds`
 
