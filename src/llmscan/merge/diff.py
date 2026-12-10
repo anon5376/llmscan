@@ -31,7 +31,8 @@ def delta_f32(model, base, name: str, info) -> np.ndarray:
     d = np.empty(info.numel, np.float32)
     pos = 0
     for a, b in c.chunks([model, base], name):
-        d[pos:pos + a.size] = a - b
+        with np.errstate(invalid="ignore"):
+            d[pos:pos + a.size] = np.where(a == b, 0.0, a - b)  # equal infinities differ by nothing, not by NaN
         pos += a.size
     return d.reshape(info.shape)
 
@@ -67,7 +68,13 @@ def diff(job, p):
             d = delta_f32(model, base, name, info)
             flat = d.reshape(-1)
             bn = mn = dot = dn = 0.0
+            non_finite = int(flat.size - np.count_nonzero(np.isfinite(flat)))
+            if non_finite:  # a non-finite value on one side only: counted, and left out of the norms
+                flat[~np.isfinite(flat)] = 0.0
             for x, y in c.chunks([model, base], name):
+                ok = np.isfinite(x) & np.isfinite(y)
+                if not ok.all():  # constants such as masked_bias = -inf carry no norm
+                    x, y = np.where(ok, x, 0.0), np.where(ok, y, 0.0)
                 bn += float(y @ y)
                 mn += float(x @ x)
                 dot += float(x @ y)
@@ -79,6 +86,8 @@ def diff(job, p):
                 "rel_norm": c.rel(dn, bn ** 0.5), "cosine": dot / (bn * mn) ** 0.5 if bn > 0 and mn > 0 else None,
                 "max_abs": float(np.max(np.abs(flat))), "changed_fraction": float(np.count_nonzero(flat)) / flat.size,
             }
+            if non_finite:
+                row["non_finite_differences"] = non_finite
             if p["spectrum"] and d.ndim == 2 and dn > 0:
                 s, _, _ = c.gram_spectrum(d)
                 e = np.cumsum(s ** 2) / float((s ** 2).sum())

@@ -50,11 +50,21 @@ def _streamed(cks, base, like, name, info, combine: Combine) -> tuple[np.ndarray
         n = merged.size
         out[pos:pos + n] = merged
         stored = out[pos:pos + n]
-        if same and not np.array_equal(stored, src.astype(out.dtype)):
+        finite = np.isfinite(src)
+        if not finite.all():
+            # a constant such as GPT-NeoX's masked_bias = -inf: inf - inf is NaN in every delta-based method.
+            # Where all inputs hold the same non-finite value, that value is the merge.
+            agreed = ~finite
+            for other in blocks[:-1]:
+                agreed &= (other == src) | (np.isnan(other) & np.isnan(src))
+            stored[agreed] = src[agreed]
+        if same and not np.array_equal(stored, src.astype(out.dtype), equal_nan=True):
             same = False
-        d = stored - src
+        with np.errstate(invalid="ignore"):
+            d = np.where(finite, stored - src, 0.0)
+        d[~np.isfinite(d)] = 0.0
         change += float(d @ d)
-        ref += float(src @ src)
+        ref += float(np.where(finite, src, 0.0) @ np.where(finite, src, 0.0))
         pos += n
     stats = {"rel_change_vs_like": c.rel(change ** 0.5, ref ** 0.5)}
     return (None if same else out.reshape(info.shape)), stats
