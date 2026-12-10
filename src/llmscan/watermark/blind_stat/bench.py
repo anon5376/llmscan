@@ -84,6 +84,7 @@ def score(paths: list[str]) -> None:
 def removal(model: str, fixture_dir: str) -> None:
     from llmscan.watermark.blind_stat import evaluate
 
+    clean_nll = evaluate.nll(model)
     for secret_path in sorted(Path(fixture_dir).glob("*.secret.json")):
         marked = str(secret_path)[: -len(".secret.json")]
         secret = json.loads(secret_path.read_text())
@@ -94,7 +95,8 @@ def removal(model: str, fixture_dir: str) -> None:
             sanitize.sanitize(marked, out, **kw)
             v, vr = fixtures.verify(out, secret), fixtures.verify(out, secret, reference=model)
             evaluate.link_support_files(model, out)
-            cap = evaluate.compare(model, out)
+            after = evaluate.nll(out)
+            cap = {"nll_original": float(clean_nll.mean()), "nll_change": float(after.mean() - clean_nll.mean())}
             print(json.dumps({"fixture": Path(marked).name, "sanitizer": label, "owner_z_before": base["z"], "owner_z_after": v["z"],
                               "bit_error_after": v.get("bit_error"), "owner_detects": v["detected"],
                               "owner_z_realigned": vr["z"], "owner_detects_realigned": vr["detected"],
