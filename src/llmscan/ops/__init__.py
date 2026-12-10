@@ -42,6 +42,7 @@ MODULES = [
     "llmscan.lab",
     "llmscan.modify",
     "llmscan.io.ops",
+    "llmscan.watermark.theory",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}

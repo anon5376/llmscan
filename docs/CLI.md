@@ -196,6 +196,11 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `steer.compose` | not declared | not declared | not declared | not declared | not declared |
 | `steer.extract` | not declared | not declared | not declared | not declared | not declared |
 | `steer.interpolate` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.theory_bounds` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.theory_channels` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.theory_checks` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.theory_leak` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.theory_symmetries` | not declared | not declared | not declared | not declared | not declared |
 
 ## Operations
 
@@ -1474,3 +1479,100 @@ llmscan steer interpolate A B [--flags]
 | `--mode` | `lerp` \| `slerp` | `lerp` | lerp: straight line; slerp: rotate the direction and blend the length |
 | `--out` | path |  | where to write the result (must not exist) |
 | `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
+
+### watermark
+
+#### `llmscan watermark theory_bounds`
+
+Evaluate the detection and removal limits for a mark of given size (no model needed).
+
+**experimental**
+
+Peak memory: O(1).
+
+```
+llmscan watermark theory_bounds PARAMETERS AMPLITUDE [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--parameters` | float (≥ 1) | required | number of marked parameters n |
+| `--amplitude` | float (≥ 0) | required | mark amplitude per parameter, relative to the clean spread sigma |
+| `--bits` | int (≥ 1) | `64` | payload bits |
+| `--noise` | float (≥ 0) |  | remover's Gaussian noise, relative to sigma |
+| `--step` | float (≥ 0) |  | requantization step, relative to sigma |
+| `--kl-per-token` | float (≥ 0) |  | KL between marked and clean next-token distributions, nats (advanced) |
+| `--users` | float (≥ 2) | `1.8446744073709552e+19` | number of recipients a fingerprint must tell apart (advanced) |
+
+#### `llmscan watermark theory_channels`
+
+Survey a checkpoint's low-bit storage channels: uniform, deterministic or structured.
+
+**experimental**
+
+Peak memory: a few MiB (raw words are streamed in 1 MiB chunks).
+
+```
+llmscan watermark theory_channels MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--tensors / --no-tensors` | bool | `false` | include one row per tensor (advanced) |
+
+#### `llmscan watermark theory_checks`
+
+Test the theory's predictions on a real checkpoint by planting marks in memory (nothing is written).
+
+**experimental**
+
+Peak memory: about 6x the largest sampled matrix as float32, plus one n x n float64 Gram matrix.
+
+```
+llmscan watermark theory_checks MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--seed` | int | `0` | seed for the planted marks and noise (advanced) |
+| `--sample` | int (≥ 1, ≤ 64) | `8` | matrices to sample (advanced) |
+
+#### `llmscan watermark theory_leak`
+
+Measure what a dense mark and erasing noise cost in NLL, and how much a mark leaks per sampled token.
+
+**experimental** · requires `torch`, `transformers`
+
+Peak memory: twice the model in float32, plus tokens x vocabulary float32.
+
+```
+llmscan watermark theory_leak MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--text` | path |  | plain-text file to evaluate on (default: a short built-in passage) |
+| `--tokens` | int (≥ 16) | `1024` | evaluation tokens |
+| `--seed` | int | `0` | seed for the planted marks and noise (advanced) |
+| `--users` | float (≥ 2) | `1.8446744073709552e+19` | number of recipients a fingerprint must tell apart (advanced) |
+
+#### `llmscan watermark theory_symmetries`
+
+Apply the function-preserving symmetries to a loaded Llama-layout model and measure the logit change.
+
+**experimental** · requires `torch`, `transformers`
+
+Peak memory: twice the model in float32.
+
+```
+llmscan watermark theory_symmetries MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--text` | path |  | plain-text file to evaluate on (default: a short built-in passage) |
+| `--seed` | int | `0` | seed for the planted marks and noise (advanced) |
