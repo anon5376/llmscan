@@ -269,18 +269,20 @@ is the one published instance. File 11 tests whether it carries over to an LLM l
 training by a distributor (no access to the training run), and a recipient who may quantize,
 prune, fine-tune, merge or re-index. Evidence labels refer to file 11.
 
-| claim | source | status on SmolLM2-135M |
+| claim | source | status on SmolLM2-135M (file 11) |
 |---|---|---|
-| a projection mark costs no capability | Uchida 2017 | see 11, R1 |
-| a projection mark survives 65% magnitude pruning | Uchida 2017 | see 11, R5 |
-| a projection mark survives fine-tuning | Uchida 2017 | see 11, R6 |
-| embedding raises the weight standard deviation detectably | Wang and Kerschbaum 2019 | see 11, R10 |
-| greedy residuals survive overwriting | Liu et al. 2021 | see 11, R9 |
-| EmMark has near-zero perplexity cost at INT8 | Zhang and Koushanfar 2024 | see 11, R1 |
-| EmMark need not consider fine-tuning or pruning | Zhang and Koushanfar 2024 | see 11, R5-R6 |
-| invariants survive pruning, quantization, fine-tuning | Fernandez et al. 2024 | see 11, R4-R6 |
-| invariants do not survive re-applying an invariant | Fernandez et al. 2024 | see 11, R8 |
-| instructional fingerprints persist through fine-tuning | Xu et al. 2024 | see 11, R6 |
+| a projection mark costs no capability | Uchida 2017 | Reproduced: PPL +0.06% (P1) |
+| a projection mark survives 65% magnitude pruning | Uchida 2017 | Reproduced at 50%, where PPL is 60 times higher; uninformative (P5) |
+| a projection mark survives fine-tuning | Uchida 2017 | Reproduced for 300 steps, direct mode (P6) |
+| embedding raises the weight standard deviation detectably | Wang and Kerschbaum 2019 | Negative for direct mode (+0.53%); a column-mean statistic detects it instead (P10) |
+| greedy residuals survive overwriting | Liu et al. 2021 | Negative in direct mode: 141/256 (P9) |
+| EmMark has near-zero perplexity cost at INT8 | Zhang and Koushanfar 2024 | Reproduced: no cost beyond quantization (P1) |
+| EmMark need not consider fine-tuning or pruning | Zhang and Koushanfar 2024 | Negative: fine-tuning at lr 1e-4 leaves 74.6%, int4 leaves 5.0% (P4, P6) |
+| invariants survive pruning, quantization, fine-tuning | Fernandez et al. 2024 | Reproduced (P4-P6) |
+| invariants do not survive re-applying an invariant | Fernandez et al. 2024 | Reproduced: 0/30 at unchanged PPL (P8) |
+| instructional fingerprints persist through fine-tuning | Xu et al. 2024 | Reproduced at lr 2e-5, but the fingerprint is not key-specific (P6) |
+
+All rows are Preliminary: one model, key, layer and seed.
 
 Papers evaluated only on image classifiers (Uchida, DeepSigns, RIGA, greedy residuals, passports,
 the SoK) make no claim about LLMs; reproducing their numbers on an LLM tests transfer, not the

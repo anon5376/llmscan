@@ -50,7 +50,10 @@ def attack(source, out, kind: str, amount: float, other: str | None = None, seed
         if kind == "merge":
             if info.dtype not in FLOAT_DTYPES or name not in oth.tensors or oth.tensors[name].shape != info.shape:
                 return None
-            return (1.0 - amount) * ck.to_float32(name) + amount * oth.to_float32(name)
+            w = np.array(ck.to_float32(name), dtype=np.float32)
+            w *= np.float32(1.0 - amount)
+            w += np.float32(amount) * oth.to_float32(name)
+            return w
         if kind == "permute":
             if name not in plan:
                 return None
