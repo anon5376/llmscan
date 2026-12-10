@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
+import test_patch_support  # noqa: F401  (keeps the history out of the home directory)
 from helpers import write_safetensors
 from llmscan import patch
 from llmscan.checkpoint import open_checkpoint

@@ -26,6 +26,7 @@ machine. `llmscan.jobs` runs operations in a worker process with a persistent jo
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import os
 import sys
@@ -37,6 +38,8 @@ from typing import Any, Callable
 # Modules that register operations. Each team appends its module here; nothing else is shared.
 MODULES = [
     "llmscan.ops.inspect",
+    "llmscan.patch.operations",
+    "llmscan.lab",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}
@@ -414,14 +417,39 @@ def estimate(name: str, params: dict | None = None) -> dict:
     return out
 
 
+def _registering_modules() -> set[str]:
+    """Modules whose import registers operations: the listed ones and those defining a registered function."""
+    return set(MODULES) | {op.fn.__module__ for op in _REGISTRY.values()}
+
+
 def reset() -> None:
     """Forget every registration and load state. For tests and for reloading plugins."""
     global _loaded
     with _lock:
-        for op in list(_REGISTRY.values()):  # so the next load re-imports and re-registers them
-            if op.fn.__module__ in MODULES or op.name in _ORIGIN:
-                sys.modules.pop(op.fn.__module__, None)
+        for name in _registering_modules():  # so the next load re-imports and re-registers them
+            sys.modules.pop(name, None)
         _REGISTRY.clear()
         _UNAVAILABLE.clear()
         _ORIGIN.clear()
         _loaded = False
+
+
+@contextlib.contextmanager
+def isolated():
+    """Start from an unloaded registry and put the previous one back on exit. For tests that change
+    plugins or register throwaway operations without disturbing operations other code registered."""
+    global _loaded
+    with _lock:
+        modules = {name: sys.modules[name] for name in _registering_modules() if name in sys.modules}
+        saved = (dict(_REGISTRY), dict(_UNAVAILABLE), dict(_ORIGIN), _loaded)
+    reset()
+    try:
+        yield
+    finally:
+        reset()
+        with _lock:
+            _REGISTRY.update(saved[0])
+            _UNAVAILABLE.update(saved[1])
+            _ORIGIN.update(saved[2])
+            _loaded = saved[3]
+            sys.modules.update(modules)

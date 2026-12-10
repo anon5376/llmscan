@@ -56,6 +56,7 @@ COMMANDS = {
     "replay": "re-run a recorded job from its config and compare the outcome",
     "batch": "run a list of operations from a JSON file, several at a time",
     "plugins": "list operations registered by third-party packages",
+    "app": "open the desktop app (local only)",
     "docs": "regenerate docs/API.md and docs/CLI.md from the registry",
     "version": "print the llmscan version",
 }
@@ -735,6 +736,10 @@ def _dispatch(argv: list[str]) -> int:
         return _cmd_ops(rest)
     if command == "plugins":
         return _cmd_plugins(rest)
+    if command == "app":
+        from llmscan.app import main as app_main
+
+        return app_main(rest)
     if command == "jobs":
         return _cmd_jobs(rest)
     if command == "replay":

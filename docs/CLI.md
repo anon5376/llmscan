@@ -42,6 +42,7 @@ llmscan --base B --suspect S [...]         # the original scan, unchanged (llmsc
 | `llmscan replay` | re-run a recorded job from its config and compare the outcome |
 | `llmscan batch` | run a list of operations from a JSON file, several at a time |
 | `llmscan plugins` | list operations registered by third-party packages |
+| `llmscan app` | open the desktop app (local only) |
 | `llmscan docs` | regenerate docs/API.md and docs/CLI.md from the registry |
 | `llmscan version` | print the llmscan version |
 
@@ -134,14 +135,119 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 
 | operation | safetensors | safetensors-sharded | hf-dir | gguf | gguf-quantized |
 |---|:-:|:-:|:-:|:-:|:-:|
+| `history.lineage` | not declared | not declared | not declared | not declared | not declared |
+| `history.list` | not declared | not declared | not declared | not declared | not declared |
+| `history.record` | not declared | not declared | not declared | not declared | not declared |
+| `history.show` | not declared | not declared | not declared | not declared | not declared |
 | `inspect.architecture` | yes | yes | yes | yes | yes |
 | `inspect.breakdown` | yes | yes | yes | yes | yes |
 | `inspect.metadata` | yes | yes | yes | yes | yes |
 | `inspect.stats` | yes | yes | yes | yes | yes |
 | `inspect.summary` | yes | yes | yes | yes | yes |
 | `inspect.tensor` | yes | yes | yes | yes | yes |
+| `lab.attention` | not declared | not declared | not declared | not declared | not declared |
+| `lab.bake` | not declared | not declared | not declared | not declared | not declared |
+| `lab.causal` | not declared | not declared | not declared | not declared | not declared |
+| `lab.compare_models` | not declared | not declared | not declared | not declared | not declared |
+| `lab.compare_prompts` | not declared | not declared | not declared | not declared | not declared |
+| `lab.devices` | not declared | not declared | not declared | not declared | not declared |
+| `lab.experiment` | not declared | not declared | not declared | not declared | not declared |
+| `lab.features` | not declared | not declared | not declared | not declared | not declared |
+| `lab.find_neurons` | not declared | not declared | not declared | not declared | not declared |
+| `lab.intervene` | not declared | not declared | not declared | not declared | not declared |
+| `lab.model` | not declared | not declared | not declared | not declared | not declared |
+| `lab.neuron` | not declared | not declared | not declared | not declared | not declared |
+| `lab.patch` | not declared | not declared | not declared | not declared | not declared |
+| `lab.replay` | not declared | not declared | not declared | not declared | not declared |
+| `lab.trace` | not declared | not declared | not declared | not declared | not declared |
+| `patch.apply` | not declared | not declared | not declared | not declared | not declared |
+| `patch.create` | not declared | not declared | not declared | not declared | not declared |
+| `patch.diff` | not declared | not declared | not declared | not declared | not declared |
+| `patch.hash` | not declared | not declared | not declared | not declared | not declared |
+| `patch.recipe_apply` | not declared | not declared | not declared | not declared | not declared |
+| `patch.recipe_check` | not declared | not declared | not declared | not declared | not declared |
+| `patch.recipe_save` | not declared | not declared | not declared | not declared | not declared |
+| `patch.recover` | not declared | not declared | not declared | not declared | not declared |
+| `patch.rollback` | not declared | not declared | not declared | not declared | not declared |
+| `patch.scale` | not declared | not declared | not declared | not declared | not declared |
+| `patch.validate` | not declared | not declared | not declared | not declared | not declared |
+| `patch.verify` | not declared | not declared | not declared | not declared | not declared |
+| `steer.apply` | not declared | not declared | not declared | not declared | not declared |
+| `steer.bake` | not declared | not declared | not declared | not declared | not declared |
+| `steer.compose` | not declared | not declared | not declared | not declared | not declared |
+| `steer.extract` | not declared | not declared | not declared | not declared | not declared |
+| `steer.interpolate` | not declared | not declared | not declared | not declared | not declared |
 
 ## Operations
+
+### history
+
+#### `llmscan history lineage`
+
+Trace a checkpoint back through recorded modifications to its original, with experiments on the way.
+
+Uses the history store, then the chain of manifests on disk for steps the store does not know.
+
+```
+llmscan history lineage MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | a checkpoint |
+| `--rehash / --no-rehash` | bool | `false` | hash the model's files even if it has a manifest (advanced) |
+| `--store` | path |  | history directory (default: $LLMSCAN_HOME or ~/.llmscan) (advanced) |
+
+#### `llmscan history list`
+
+List recorded modifications, rollbacks and experiments, newest first.
+
+```
+llmscan history list [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--kind` | `modification` \| `rollback` \| `experiment` |  | only this kind of event |
+| `--model` | path |  | only events that name this path |
+| `--text` | str |  | only events containing this text |
+| `--limit` | int (≥ 1) | `50` | at most this many |
+| `--store` | path |  | history directory (default: $LLMSCAN_HOME or ~/.llmscan) (advanced) |
+
+#### `llmscan history record`
+
+Record an experiment (parameters, results, notes) against a checkpoint in the local history.
+
+writes files
+
+```
+llmscan history record NAME [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--name` | str | required | short name of the experiment |
+| `--model` | path |  | the checkpoint the experiment ran on |
+| `--params` | json |  | configuration used, as JSON |
+| `--results` | json |  | measurements, as JSON |
+| `--notes` | str |  | free text |
+| `--tags` | json |  | list of tags |
+| `--rehash / --no-rehash` | bool | `false` | hash the model's files even if it has a manifest (advanced) |
+| `--store` | path |  | history directory (default: $LLMSCAN_HOME or ~/.llmscan) (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan history show`
+
+Show one history event in full.
+
+```
+llmscan history show ID [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--id` | str | required | event id, or a unique prefix of it |
+| `--store` | path |  | history directory (default: $LLMSCAN_HOME or ~/.llmscan) (advanced) |
 
 ### inspect
 
@@ -272,3 +378,631 @@ llmscan inspect tensor MODEL NAME [--flags]
 | `--name` | str | required | tensor name, as listed by inspect.summary tensors=true |
 | `--bins` | int (≥ 1, ≤ 4096) | `32` | histogram bins |
 | `--head` | int (≥ 0, ≤ 4096) | `8` | leading values to include (advanced) |
+
+### lab
+
+#### `llmscan lab attention`
+
+Show where each attention head looks: attention maps per layer and head, and how concentrated each head is.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab attention MODEL PROMPT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompt` | str | required | text to run |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--layer` | int (≥ 0) |  | return only this layer's maps (all layers if omitted) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab bake`
+
+Write runtime interventions (neuron and head scaling, directional ablation, steering) into a copy of the model's weights. Refused when the weights cannot express an intervention exactly.
+
+**experimental** · writes files
+
+```
+llmscan lab bake MODEL INTERVENTIONS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--interventions` | json | required | list of interventions, e.g. [{"type":"neuron","layer":3,"neurons":[7],"mode":"zero"}]; types: neuron (zero\|scale\|set\|add), head (zero\|scale), steer (vector or vector_file, scale), ablate (vector or vector_file, layers), patch |
+| `--verify` | json |  | prompts on which to compare the written model with the runtime intervention |
+| `--out` | path |  | where to write the result (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab causal`
+
+Measure the causal effect of a set of neurons or attention heads: ablate them, ablate random sets of the same size, and report the effect size against that baseline.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan lab causal MODEL PROMPTS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompts` | json | required | a prompt, a list of prompts (strings or {prompt, target, foil}), or a file |
+| `--neurons` | json |  | list of [layer, neuron] pairs |
+| `--heads` | json |  | list of [layer, head] pairs (instead of neurons) |
+| `--target` | str |  | a continuation whose first token's logit is tracked |
+| `--foil` | str |  | a competing continuation; with target, the measurement is logit(target) - logit(foil) |
+| `--controls` | int (≥ 0, ≤ 10000) | `20` | number of random control sets |
+| `--ablation` | `mean` \| `zero` | `mean` | replace a neuron's activation by its mean over the prompts, or by zero (advanced) |
+| `--control` | `random` \| `matched` | `random` | random control neurons from the whole layer, or matched to the selected neurons' activation size (advanced) |
+| `--seed` | int | `0` | seed for the random controls (advanced) |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab compare_models`
+
+Ask the same questions to an original and a modified model and compare the answers and the internal activations side by side.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab compare_models MODEL OTHER PROMPTS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--other` | path | required | the modified model directory |
+| `--prompts` | json | required | a prompt, a list of prompts (strings or {prompt, target, foil}), or a file |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--max-new-tokens` | int (≥ 0, ≤ 4096) | `32` | length of each generated answer (0 skips generation) |
+| `--target` | str |  | a continuation whose first token's logit is tracked |
+| `--foil` | str |  | a competing continuation; with target, the measurement is logit(target) - logit(foil) |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab compare_prompts`
+
+Run two prompts and show where their internal activations differ, layer by layer.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab compare_prompts MODEL PROMPT_A PROMPT_B [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompt-a` | str | required | first prompt |
+| `--prompt-b` | str | required | second prompt |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab devices`
+
+List the devices this machine can run a model on.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab devices [--flags]
+```
+
+#### `llmscan lab experiment`
+
+Run a read-only operation and save it as an experiment file: operation, parameters, environment, input fingerprints and the result, so it can be replayed.
+
+writes files
+
+```
+llmscan lab experiment OP PARAMS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--op` | str | required | operation to run, e.g. lab.intervene |
+| `--params` | json | required | that operation's parameters |
+| `--out` | path |  | experiment file to write (.json, must not exist) |
+| `--note` | str |  | free text stored with the experiment |
+| `--hash-weights / --no-hash-weights` | bool | `false` | hash every model file (slow for large models) instead of sizes only (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | check the parameters and inputs without running |
+
+#### `llmscan lab features`
+
+Find the main directions along which a layer's activations vary over a set of prompts (PCA), with each prompt's coordinates and, when labels are given, how well each direction separates them.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan lab features MODEL PROMPTS LAYER [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompts` | json | required | a list of prompts, or a file of prompts |
+| `--layer` | int (≥ 0) | required | block whose output is analysed |
+| `--labels` | json |  | one label per prompt, to measure separation (optional) |
+| `--components` | int (≥ 1, ≤ 64) | `4` | number of directions |
+| `--position` | `last` \| `mean` | `last` | which token represents a prompt |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab find_neurons`
+
+Rank neurons by how differently they activate on two sets of prompts (a correlation), check the ranking on held-out prompts, and optionally test the top neurons causally against random neurons.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan lab find_neurons MODEL POSITIVE NEGATIVE [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--positive` | json | required | prompts showing the behaviour (list or file) |
+| `--negative` | json | required | prompts without it (list or file) |
+| `--top` | int (≥ 1, ≤ 10000) | `20` | how many neurons to select |
+| `--layers` | json |  | restrict the search to these layers (list of integers) |
+| `--position` | `last` \| `mean` | `last` | which token represents a prompt |
+| `--validate / --no-validate` | bool | `true` | ablate the selected neurons on held-out prompts and compare with random neurons |
+| `--target` | str |  | a continuation whose first token's logit is tracked |
+| `--foil` | str |  | a competing continuation; with target, the measurement is logit(target) - logit(foil) |
+| `--controls` | int (≥ 0, ≤ 10000) | `20` | number of random control sets |
+| `--ablation` | `mean` \| `zero` | `mean` | replace a neuron's activation by its mean over the prompts, or by zero (advanced) |
+| `--control` | `random` \| `matched` | `random` | random control neurons from the whole layer, or matched to the selected neurons' activation size (advanced) |
+| `--seed` | int | `0` | seed for the random controls (advanced) |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab intervene`
+
+Ask the same questions with and without a temporary intervention (neurons, heads, steering, ablation) and compare the answers and the internal measurements side by side. No weights are changed.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab intervene MODEL PROMPTS INTERVENTIONS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompts` | json | required | a prompt, a list of prompts (strings or {prompt, target, foil}), or a file |
+| `--interventions` | json | required | list of interventions, e.g. [{"type":"neuron","layer":3,"neurons":[7],"mode":"zero"}]; types: neuron (zero\|scale\|set\|add), head (zero\|scale), steer (vector or vector_file, scale), ablate (vector or vector_file, layers), patch |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--max-new-tokens` | int (≥ 0, ≤ 4096) | `32` | length of each generated answer (0 skips generation) |
+| `--target` | str |  | a continuation whose first token's logit is tracked |
+| `--foil` | str |  | a competing continuation; with target, the measurement is logit(target) - logit(foil) |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab model`
+
+Describe a model's layers, widths and heads, as the lab addresses them.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab model MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab neuron`
+
+Follow one neuron token by token over one or more prompts, and list the tokens its output weights favour.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab neuron MODEL PROMPTS LAYER NEURON [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompts` | json | required | a prompt, a list of prompts, or a file of prompts |
+| `--layer` | int (≥ 0) | required | layer of the neuron |
+| `--neuron` | int (≥ 0) | required | index of the neuron in that layer's MLP |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab patch`
+
+Activation patching: copy one activation at a time from a clean prompt's run into a corrupted prompt's run, and measure how much of the clean answer each layer and token restores.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan lab patch MODEL CLEAN CORRUPT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--clean` | str | required | prompt that gives the answer |
+| `--corrupt` | str | required | the same prompt with the key part changed (same number of tokens) |
+| `--target` | str |  | the clean answer (default: the clean run's top token) |
+| `--foil` | str |  | the corrupted answer (default: the corrupted run's top token) |
+| `--site` | `resid` \| `attn` \| `mlp` | `resid` | what to patch: the residual stream, or one layer's attention or MLP output |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan lab replay`
+
+Run a saved experiment again and report whether its result reproduces.
+
+```
+llmscan lab replay EXPERIMENT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--experiment` | path | required | experiment file from lab.experiment |
+| `--tolerance` | float (≥ 0) | `0.001` | allowed numeric difference, relative to max(1, \|value\|) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` |  | run on a different device than the one recorded (advanced) |
+| `--include-result / --no-include-result` | bool | `false` | return the new result as well (advanced) |
+
+#### `llmscan lab trace`
+
+Run one prompt and show what happens at every layer and token: residual norms, the token each layer would predict, the most active neurons and the strongest attention heads.
+
+requires `torch`, `transformers`
+
+```
+llmscan lab trace MODEL PROMPT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--prompt` | str | required | text to run |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--position` | int | `-1` | token whose neurons and heads are listed (negative counts from the end) |
+| `--layer` | int (≥ 0) |  | also return a neuron x token activation grid for this layer |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+### patch
+
+#### `llmscan patch apply`
+
+Apply a patch file to the checkpoint it was made against: 'redo' rebuilds the export, 'undo' the original.
+
+writes files
+
+Peak memory: 1 MiB blocks. Fails without writing if the result would not match the recorded SHA-256.
+
+```
+llmscan patch apply MODEL PATCH OUT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | the checkpoint to start from (the original for redo, the export for undo) |
+| `--patch` | path | required | a patch file from patch.create, or an export's undo data |
+| `--out` | path | required | new path for the rebuilt checkpoint |
+| `--side` | `redo` \| `undo` | `redo` | which checkpoint to rebuild |
+
+#### `llmscan patch create`
+
+Write a reversible patch file between any two checkpoints (e.g. a base model and a third-party fine-tune).
+
+writes files
+
+Peak memory: 1 MiB blocks. The patch is as large as the tensors that differ (twice that with two_way).
+
+```
+llmscan patch create SOURCE EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--source` | path | required | the original checkpoint |
+| `--export` | path | required | the modified checkpoint |
+| `--out` | path |  | new path for the patch file |
+| `--two-way / --no-two-way` | bool | `false` | also store the export's changed tensors, so the patch can rebuild the export from the original |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan patch diff`
+
+Tensor-level report of how an export differs from its source.
+
+```
+llmscan patch diff EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--export` | path | required | the modified checkpoint |
+| `--source` | path |  | the original (default: the source named in the export's manifest) |
+| `--report` | path |  | write every differing tensor to this new .json or .csv file |
+| `--top` | int (≥ 0) | `20` | how many tensors to include in the result, largest change first (0 = all) |
+
+#### `llmscan patch hash`
+
+SHA-256 of every file of a checkpoint, its weights id and structure id.
+
+```
+llmscan patch hash MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--tensors / --no-tensors` | bool | `false` | also hash every tensor and give a header-independent content hash |
+
+#### `llmscan patch recipe_apply`
+
+Apply a saved recipe to a compatible model; refuses an incompatible one before computing anything.
+
+writes files
+
+```
+llmscan patch recipe_apply RECIPE MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--recipe` | path | required | a recipe file |
+| `--model` | path | required | the model to modify |
+| `--out` | path |  | new path for the export |
+| `--strict / --no-strict` | bool | `true` | require the same tensor names and shapes as the recipe's original model |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan patch recipe_check`
+
+Say whether a recipe can be applied to a model, and if not, why.
+
+```
+llmscan patch recipe_check RECIPE MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--recipe` | path | required | a recipe file |
+| `--model` | path | required | the model to check |
+| `--strict / --no-strict` | bool | `true` | require the same tensor names and shapes as the recipe's original model |
+
+#### `llmscan patch recipe_save`
+
+Save how an export was made as a JSON recipe that can be applied to other compatible models.
+
+writes files
+
+```
+llmscan patch recipe_save EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--export` | path | required | an llmscan export |
+| `--out` | path |  | new .json path for the recipe |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan patch recover`
+
+List, clean up or resume writes that were interrupted (crash, kill, power loss).
+
+writes files
+
+```
+llmscan patch recover PATH [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--path` | path | required | an output path, or a directory to scan for interrupted jobs |
+| `--action` | `list` \| `clean` \| `resume` | `list` | what to do with interrupted jobs |
+
+#### `llmscan patch rollback`
+
+Rebuild the original checkpoint, byte for byte, from an export and its undo data.
+
+writes files
+
+Peak memory: 1 MiB blocks. Every rebuilt file is checked against its recorded SHA-256 before it is published.
+
+```
+llmscan patch rollback EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--export` | path | required | an llmscan export (or any checkpoint a patch file was made against) |
+| `--out` | path |  | new path for the restored original |
+| `--patch` | path |  | patch file to use (default: the undo data stored with the export) (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan patch scale`
+
+Multiply every float tensor whose name matches a pattern by a factor (the smallest reversible edit).
+
+writes files
+
+Peak memory: one matching tensor as float32 (float64 for F64) plus its encoded bytes.
+
+```
+llmscan patch scale MODEL PATTERN FACTOR [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--out` | path |  | new path for the edited copy |
+| `--pattern` | str | required | shell-style pattern on tensor names, e.g. *.layers.3.mlp.down_proj.weight |
+| `--factor` | float | required | multiplier |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would happen without writing anything |
+
+#### `llmscan patch validate`
+
+Validate an export: headers, hashes, structure, finite values, and optionally load it and generate.
+
+```
+llmscan patch validate EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--export` | path | required | the checkpoint to validate |
+| `--source` | path |  | the original, for the structure check (default: from the manifest) |
+| `--deep / --no-deep` | bool | `false` | scan every float tensor for NaN/Inf, not only the changed ones |
+| `--load / --no-load` | bool | `false` | load the model with the runtime and generate (needs llmscan[runtime]) |
+| `--prompt` | str | `The capital of France is` | prompt for the runtime check (advanced) |
+| `--max-new-tokens` | int (≥ 1, ≤ 512) | `16` | tokens to generate in the runtime check (advanced) |
+| `--device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+#### `llmscan patch verify`
+
+Check an export's files (and optionally its source) against the SHA-256 hashes in its manifest.
+
+```
+llmscan patch verify EXPORT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--export` | path | required | an llmscan export |
+| `--source` | str |  | also check the original: a path, or 'auto' for the path in the manifest |
+| `--tensors / --no-tensors` | bool | `false` | re-hash each changed tensor to localize damage (advanced) |
+
+### steer
+
+#### `llmscan steer apply`
+
+Try a steering vector at runtime: ask the same questions with and without it at one or more strengths, and compare with random directions of the same length. No weights are changed.
+
+**experimental** · requires `torch`, `transformers`
+
+```
+llmscan steer apply MODEL VECTOR PROMPTS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--vector` | path | required | steering vector file (.npz) from steer.extract |
+| `--prompts` | json | required | a prompt, a list of prompts (strings or {prompt, target, foil}), or a file |
+| `--layer` | int (≥ 0) |  | block whose output is steered (default: the layer the vector file suggests) |
+| `--mode` | `add` \| `ablate` | `add` | add the vector to the layer's output, or remove its direction from what layers write |
+| `--scale` | float | `4.0` | strength: multiples of the vector (add mode) |
+| `--scales` | json |  | list of strengths to sweep (overrides scale) |
+| `--controls` | int (≥ 0, ≤ 1000) | `5` | random directions of the same length to compare with |
+| `--target` | str |  | a continuation whose first token's logit is tracked |
+| `--foil` | str |  | a competing continuation; with target, the measurement is logit(target) - logit(foil) |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--max-new-tokens` | int (≥ 0, ≤ 4096) | `32` | length of each generated answer (0 skips generation) |
+| `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
+| `--seed` | int | `0` | seed for the random controls (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan steer bake`
+
+Write a steering vector into a copy of the model's weights: add it permanently (needs an MLP output bias), or remove its direction from every layer's writes. Refused when the weights cannot express it exactly.
+
+**experimental** · writes files
+
+```
+llmscan steer bake MODEL VECTOR [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--vector` | path | required | steering vector file (.npz) from steer.extract |
+| `--layer` | int (≥ 0) |  | block whose output is steered (default: the layer the vector file suggests) |
+| `--mode` | `add` \| `ablate` | `add` | add the vector to the layer's output, or remove its direction from what layers write |
+| `--scale` | float | `4.0` | strength: multiples of the vector (add mode) |
+| `--embeddings / --no-embeddings` | bool | `false` | ablate mode: also remove the direction from the embeddings (untied models only) (advanced) |
+| `--verify` | json |  | prompts on which to compare the written model with the runtime intervention |
+| `--out` | path |  | where to write the result (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan steer compose`
+
+Combine steering vectors into one: a weighted sum, optionally after making each orthogonal to the earlier ones.
+
+writes files
+
+```
+llmscan steer compose VECTORS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--vectors` | json | required | list of steering vector files |
+| `--weights` | json |  | one weight per vector (default: all 1) |
+| `--orthogonalize / --no-orthogonalize` | bool | `false` | remove from each vector its component along the earlier ones first (advanced) |
+| `--out` | path |  | where to write the result (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
+
+#### `llmscan steer extract`
+
+Extract a steering vector at every layer from two sets of prompts (with and without a behaviour), and report how well it separates held-out prompts.
+
+**experimental** · writes files · requires `torch`, `transformers`
+
+```
+llmscan steer extract MODEL POSITIVE NEGATIVE [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local Hugging Face model directory |
+| `--positive` | json | required | prompts showing the behaviour (list or file) |
+| `--negative` | json | required | prompts without it (list or file) |
+| `--method` | `mean_diff` \| `pca` \| `lda` \| `probe` | `mean_diff` | mean_diff: difference of means; pca: main axis of variation; lda: difference of means corrected for shared variance; probe: logistic-regression direction |
+| `--position` | `last` \| `mean` | `last` | which token represents a prompt |
+| `--paired / --no-paired` | bool | `false` | positive[i] and negative[i] are matched pairs (used by pca) (advanced) |
+| `--out` | path |  | where to write the result (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |
+| `--chat / --no-chat` | bool | `false` | wrap each prompt in the model's chat template |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+#### `llmscan steer interpolate`
+
+Blend two steering vectors: t=0 gives the first, t=1 the second.
+
+writes files
+
+```
+llmscan steer interpolate A B [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--a` | path | required | first steering vector file |
+| `--b` | path | required | second steering vector file |
+| `--t` | float | `0.5` | blend position; outside 0..1 extrapolates |
+| `--mode` | `lerp` \| `slerp` | `lerp` | lerp: straight line; slerp: rotate the direction and blend the length |
+| `--out` | path |  | where to write the result (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written without writing |

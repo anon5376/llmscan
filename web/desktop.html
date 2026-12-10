@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Local only: the page talks to the llmscan process that served it and to nothing else. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>llmscan</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="desktop.css">
+  <script type="module" src="desktop/main.mjs"></script>
+</head>
+<body>
+  <header class="bar">
+    <p class="brand">llmscan</p>
+    <div id="model" class="model"></div>
+  </header>
+  <div class="layout">
+    <nav id="actions" class="actions" aria-label="What to do"></nav>
+    <main id="main" tabindex="-1">
+      <noscript><p>llmscan needs JavaScript to show its window.</p></noscript>
+    </main>
+  </div>
+  <dialog id="chooser" class="chooser" aria-labelledby="chooser-title"></dialog>
+</body>
+</html>

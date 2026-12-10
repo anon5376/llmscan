@@ -21,7 +21,7 @@ class PluginCase(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
-        self.addCleanup(ops.reset)
+        self.enterContext(ops.isolated())
         self.addCleanup(lambda: [sys.modules.pop(m, None) for m in list(sys.modules) if m.startswith(("plug_", "llmscan_example"))])
 
     def load(self, modules: str, *paths: Path):
@@ -124,7 +124,7 @@ class Plugins(PluginCase):
 
 class Registry(unittest.TestCase):
     def test_existing_decorator_forms_still_work_and_new_fields_default(self):
-        self.addCleanup(ops.reset)
+        self.enterContext(ops.isolated())
         ops.operation("compat.plain", "Plain.", [ops.Param("x", "int", default=1)])(lambda job, p: p["x"])
         ops.operation("compat.flags", "Flags.", (), writes=True, experimental=True, requires=("torch",))(lambda job, p: 0)
         self.assertEqual(ops.run("compat.plain", {"x": 2}), 2)
@@ -139,7 +139,7 @@ class Registry(unittest.TestCase):
             ops.operation("compat.bad", "Bad.", (), no_such_flag=True)(lambda job, p: 0)
 
     def test_estimate_merges_declared_values_with_machine_state(self):
-        self.addCleanup(ops.reset)
+        self.enterContext(ops.isolated())
         ops.operation("compat.est", "Estimate.", [ops.Param("n", "int", default=1)],
                       estimate=lambda p: {"peak_memory_bytes": p["n"] << 40, "seconds": 2.0})(lambda job, p: 0)
         est = ops.estimate("compat.est", {"n": 1024})
@@ -156,14 +156,10 @@ class Docs(unittest.TestCase):
     def test_reference_docs_match_the_registry(self):
         from llmscan.ops import docs
 
-        ops.reset()
-        with mock.patch.dict(os.environ, {"LLMSCAN_PLUGINS": ""}):
-            ops.reset()
-            self.addCleanup(ops.reset)
+        with mock.patch.dict(os.environ, {"LLMSCAN_PLUGINS": ""}), ops.isolated():
             self.assertEqual(docs.write(ROOT / "docs", check=True), [], "run `llmscan docs` and commit the result")
             text = docs.generate()
-        for op in ops.all_operations():
-            if op.origin == "builtin":
+            for op in ops.all_operations():
                 self.assertIn(f"### `{op.name}`", text["API.md"])
                 self.assertIn(f"`llmscan {op.group} {op.verb}`", text["CLI.md"])
                 for p in op.params:

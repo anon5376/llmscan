@@ -38,8 +38,7 @@ class JobsCase(unittest.TestCase):
         self.addCleanup(patcher.stop)
         if TESTS not in sys.path:
             sys.path.insert(0, TESTS)
-        ops.reset()
-        self.addCleanup(ops.reset)
+        self.enterContext(ops.isolated())
 
     def assertExits(self, pid) -> None:
         deadline = time.time() + 30  # a worker writes its final state just before it exits
