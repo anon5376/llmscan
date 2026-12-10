@@ -135,6 +135,13 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 
 | operation | safetensors | safetensors-sharded | hf-dir | gguf | gguf-quantized |
 |---|:-:|:-:|:-:|:-:|:-:|
+| `convert.precision` | not declared | not declared | not declared | not declared | not declared |
+| `convert.requantize` | not declared | not declared | not declared | not declared | not declared |
+| `export.gguf` | not declared | not declared | not declared | not declared | not declared |
+| `export.safetensors` | not declared | not declared | not declared | not declared | not declared |
+| `formats.support` | not declared | not declared | not declared | not declared | not declared |
+| `hash.tensors` | not declared | not declared | not declared | not declared | not declared |
+| `hash.verify` | not declared | not declared | not declared | not declared | not declared |
 | `history.lineage` | not declared | not declared | not declared | not declared | not declared |
 | `history.list` | not declared | not declared | not declared | not declared | not declared |
 | `history.record` | not declared | not declared | not declared | not declared | not declared |
@@ -160,6 +167,18 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `lab.patch` | not declared | not declared | not declared | not declared | not declared |
 | `lab.replay` | not declared | not declared | not declared | not declared | not declared |
 | `lab.trace` | not declared | not declared | not declared | not declared | not declared |
+| `modify.ablate` | not declared | not declared | not declared | not declared | not declared |
+| `modify.ablate_search` | not declared | not declared | not declared | not declared | not declared |
+| `modify.compare` | not declared | not declared | not declared | not declared | not declared |
+| `modify.direction_analyze` | not declared | not declared | not declared | not declared | not declared |
+| `modify.direction_extract` | not declared | not declared | not declared | not declared | not declared |
+| `modify.head` | not declared | not declared | not declared | not declared | not declared |
+| `modify.head_inspect` | not declared | not declared | not declared | not declared | not declared |
+| `modify.layer` | not declared | not declared | not declared | not declared | not declared |
+| `modify.neuron` | not declared | not declared | not declared | not declared | not declared |
+| `modify.neuron_inspect` | not declared | not declared | not declared | not declared | not declared |
+| `modify.preview` | not declared | not declared | not declared | not declared | not declared |
+| `modify.tensor` | not declared | not declared | not declared | not declared | not declared |
 | `patch.apply` | not declared | not declared | not declared | not declared | not declared |
 | `patch.create` | not declared | not declared | not declared | not declared | not declared |
 | `patch.diff` | not declared | not declared | not declared | not declared | not declared |
@@ -179,6 +198,145 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `steer.interpolate` | not declared | not declared | not declared | not declared | not declared |
 
 ## Operations
+
+### convert
+
+#### `llmscan convert precision`
+
+Rewrite a safetensors checkpoint in another float precision and/or shard size.
+
+writes files
+
+```
+llmscan convert precision MODEL OUT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--out` | path | required | new directory, or a new .safetensors file |
+| `--dtype` | `F64` \| `F32` \| `F16` \| `BF16` \| `F8_E4M3` \| `F8_E5M2` |  | precision of floating-point tensors (default: unchanged) |
+| `--max-shard-gb` | float (≥ 0) |  | split into shards of at most this size (default: one file) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written (files, types, size) without writing |
+| `--resume / --no-resume` | bool | `true` | continue an interrupted run of the same command (advanced) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads that encode pieces (results do not depend on it) (advanced) |
+| `--chunk-values` | int (≥ 256, ≤ 2.68435e+08) | `4194304` | values decoded per piece; peak memory grows with it (advanced) |
+
+#### `llmscan convert requantize`
+
+Rewrite a GGUF file with its weight matrices in another type (F32, F16, BF16, Q8_0, Q4_K, ...).
+
+writes files
+
+```
+llmscan convert requantize MODEL OUT DTYPE [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | .gguf file |
+| `--out` | path | required | new .gguf file |
+| `--dtype` | `F32` \| `F16` \| `BF16` \| `Q8_0` \| `Q4_0` \| `Q4_1` \| `Q5_0` \| `Q5_1` \| `Q2_K` \| `Q3_K` \| `Q4_K` \| `Q5_K` \| `Q6_K` | required | type of the weight matrices |
+| `--fast / --no-fast` | bool | `false` | K-quants: skip the scale search (about 8x faster, slightly higher error) (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written (files, types, size) without writing |
+| `--resume / --no-resume` | bool | `true` | continue an interrupted run of the same command (advanced) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads that encode pieces (results do not depend on it) (advanced) |
+| `--chunk-values` | int (≥ 256, ≤ 2.68435e+08) | `4194304` | values decoded per piece; peak memory grows with it (advanced) |
+
+### export
+
+#### `llmscan export gguf`
+
+Write a safetensors model (llama, qwen2, qwen3 layouts) as GGUF, optionally quantized.
+
+writes files
+
+```
+llmscan export gguf MODEL OUT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory with config.json |
+| `--out` | path | required | new .gguf file |
+| `--dtype` | `F32` \| `F16` \| `BF16` \| `Q8_0` \| `Q4_0` \| `Q4_1` \| `Q5_0` \| `Q5_1` \| `Q2_K` \| `Q3_K` \| `Q4_K` \| `Q5_K` \| `Q6_K` | `F16` | type of the weight matrices |
+| `--metadata-from` | path |  | GGUF of the same model to take tokenizer and metadata from; without it llama.cpp cannot run the result |
+| `--fast / --no-fast` | bool | `false` | K-quants: skip the scale search (about 8x faster, slightly higher error) (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written (files, types, size) without writing |
+| `--resume / --no-resume` | bool | `true` | continue an interrupted run of the same command (advanced) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads that encode pieces (results do not depend on it) (advanced) |
+| `--chunk-values` | int (≥ 256, ≤ 2.68435e+08) | `4194304` | values decoded per piece; peak memory grows with it (advanced) |
+
+#### `llmscan export safetensors`
+
+Dequantize a GGUF file into safetensors with Hugging Face tensor names.
+
+writes files
+
+```
+llmscan export safetensors MODEL OUT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | .gguf file |
+| `--out` | path | required | new directory, or a new .safetensors file |
+| `--dtype` | `F64` \| `F32` \| `F16` \| `BF16` \| `F8_E4M3` \| `F8_E5M2` | `F32` | precision of the written tensors |
+| `--config-from` | path |  | model directory whose config and tokenizer files are copied into `out` |
+| `--max-shard-gb` | float (≥ 0) |  | split into shards of at most this size (default: one file) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would be written (files, types, size) without writing |
+| `--resume / --no-resume` | bool | `true` | continue an interrupted run of the same command (advanced) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads that encode pieces (results do not depend on it) (advanced) |
+| `--chunk-values` | int (≥ 256, ≤ 2.68435e+08) | `4194304` | values decoded per piece; peak memory grows with it (advanced) |
+
+### formats
+
+#### `llmscan formats support`
+
+Which checkpoint formats and tensor types llmscan reads, decodes, edits and writes.
+
+```
+llmscan formats support [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path |  | optional checkpoint: report what is supported for its tensor types |
+
+### hash
+
+#### `llmscan hash tensors`
+
+Digest every tensor (stored bytes, and optionally dtype-independent values) without loading the model.
+
+```
+llmscan hash tensors MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--algorithm` | `sha256` \| `blake2b` \| `sha1` \| `md5` \| `sha512` | `sha256` | hash function |
+| `--values / --no-values` | bool | `true` | also digest decoded values, comparable across formats |
+| `--files / --no-files` | bool | `false` | also digest each weight file |
+| `--out` | path |  | write the manifest to this new JSON file |
+| `--tensors / --no-tensors` | bool | `false` | include one record per tensor in the result (advanced) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads (results do not depend on it) (advanced) |
+
+#### `llmscan hash verify`
+
+Check a checkpoint against a manifest written by hash.tensors.
+
+```
+llmscan hash verify MODEL MANIFEST [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--manifest` | path | required | JSON manifest from hash.tensors |
+| `--field` | `bytes` \| `values` | `bytes` | bytes: identical storage; values: identical decoded values, matched by Hugging Face name (works across formats) |
+| `--workers` | int (≥ 0, ≤ 256) | `0` | threads (advanced) |
 
 ### history
 
@@ -687,6 +845,316 @@ llmscan lab trace MODEL PROMPT [--flags]
 | `--top` | int (≥ 1, ≤ 1000) | `10` | how many top entries to return (advanced) |
 | `--device` | `auto` \| `cpu` \| `cuda` \| `mps` | `auto` | where to run: auto picks CUDA (NVIDIA, or AMD with a ROCm build of PyTorch), then Apple MPS, then CPU (advanced) |
 | `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` | `auto` | weight precision in memory (advanced) |
+
+### modify
+
+#### `llmscan modify ablate`
+
+Remove a direction from the attention and MLP output matrices (weight orthogonalization, as in Arditi et al. and Heretic).
+
+**experimental** · writes files
+
+W' = W - w r r^T W for every selected output matrix (and bias), with per-layer weight w.
+Peak memory: one output matrix as float32 plus its encoded bytes (the embedding table when
+embeddings=true). With tied embeddings, embeddings=true also changes the output head.
+
+```
+llmscan modify ablate MODEL DIRECTIONS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--directions` | path | required | direction file from modify.direction_extract (.npz) |
+| `--strength` | float | `1.0` | overall multiplier on every weight: 0 changes nothing, 1 removes the direction fully |
+| `--direction` | str | `suggested` | row of the direction file: a (fractional) index, per_layer, or suggested |
+| `--layers` | str | `all` | layers to edit: all, 3, 0-5 or 1,4,7-9 |
+| `--weight` | float | `1.0` | uniform per-layer weight when no config is given (advanced) |
+| `--embeddings / --no-embeddings` | bool | `false` | also remove the direction from the token embeddings (Arditi et al.) (advanced) |
+| `--config` | json |  | full configuration, e.g. the `best` of modify.ablate_search: direction, attention and mlp each with max_weight, position, min_weight, distance (advanced) |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+| `--out` | path |  | where to write the modified copy (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
+
+#### `llmscan modify ablate_search`
+
+Search ablation parameters automatically, trading refusals on one prompt set against KL divergence from the original on another.
+
+**experimental** · requires `torch`, `transformers`
+
+Each trial applies one configuration through run-time hooks (no file is written), counts
+refusals on `refusal_prompts` and measures first-token KL on `prompts`. The search is random
+sampling followed by Gaussian perturbation of Pareto-optimal trials (Heretic uses Optuna's
+TPE; this is a simpler optimizer over the same parameters). `best` can be passed to
+`modify.ablate` as `config`. With `job.workdir` set, finished trials are saved after each
+one and a rerun with the same parameters continues from them.
+
+```
+llmscan modify ablate_search MODEL DIRECTIONS REFUSAL_PROMPTS PROMPTS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--directions` | path | required | direction file from modify.direction_extract |
+| `--refusal-prompts` | path | required | prompts the original refuses (use ones not used for extraction) |
+| `--prompts` | path | required | ordinary prompts for the KL measurement |
+| `--limit` | int (≥ 1) | `32` | prompts to use from each file |
+| `--offset` | int (≥ 0) | `0` | skip this many prompts first (the ones used for extraction) |
+| `--trials` | int (≥ 1) | `40` | configurations to try |
+| `--startup` | int (≥ 1) | `12` | uniformly random trials before refinement starts (advanced) |
+| `--kl-limit` | float (≥ 0) | `0.5` | KL budget (nats) used to pick `best` |
+| `--per-layer / --no-per-layer` | bool | `false` | use each layer's own direction instead of searching for one row (advanced) |
+| `--max-new-tokens` | int (≥ 1) | `24` | answer length used to detect refusals (advanced) |
+| `--seed` | int | `0` | seed of the search (advanced) |
+| `--out` | path |  | also write all trials to this JSON file (advanced) |
+| `--batch` | int (≥ 1) | `16` | prompts per forward pass (advanced) |
+| `--device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+
+#### `llmscan modify compare`
+
+Compare configurations side by side against the original model: output drift (KL), optional refusal rate, and sample answers.
+
+requires `torch`, `transformers`
+
+`kl_first_token` is the mean KL(original || configuration) in nats of the first response
+token over `prompts`; `top1_agreement` is how often the most likely first token is unchanged.
+Refusals are counted by substring markers on greedy answers (an estimate). Exported copies
+are loaded one at a time beside the original.
+
+```
+llmscan modify compare MODEL CONFIGS PROMPTS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--configs` | json | required | list of {"name", "op", "params"} (an edit applied at run time) or {"name", "model"} (an exported copy) |
+| `--prompts` | path | required | ordinary prompts on which to measure drift from the original |
+| `--limit` | int (≥ 1) | `64` | prompts to use from each file |
+| `--offset` | int (≥ 0) | `0` | skip this many prompts first (advanced) |
+| `--refusal-prompts` | path |  | prompts the original tends to refuse; adds a refusal count per configuration |
+| `--samples` | json |  | prompts whose answers are returned for every configuration |
+| `--max-new-tokens` | int (≥ 1) | `32` | length of generated answers |
+| `--out` | path |  | also write the result to this JSON file (advanced) |
+| `--batch` | int (≥ 1) | `16` | prompts per forward pass (advanced) |
+| `--device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+#### `llmscan modify direction_analyze`
+
+Measure how strongly each layer's attention and MLP output matrices write along a direction, and how directions relate across layers.
+
+**experimental**
+
+Weight-only. `energy` is ||r^T W||^2 / ||W||^2, the share of a matrix's output energy that
+lies along the direction; `ratio` divides it by the share 1/hidden expected of an unrelated
+direction. After a full ablation both are ~0 (up to storage rounding), which checks that an
+exported edit happened. Peak memory: one output matrix as float32.
+
+```
+llmscan modify direction_analyze MODEL DIRECTIONS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--directions` | path | required | direction file (.npz) |
+| `--direction` | str | `suggested` | row of the direction file: a (fractional) index, per_layer, or suggested |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+
+#### `llmscan modify direction_extract`
+
+Extract a direction per layer as the difference of mean activations between two prompt sets (difference of means).
+
+**experimental** · writes files · requires `torch`, `transformers`
+
+Row i of the result is mean(positive) - mean(negative) of the residual stream at the last
+prompt token after i layers, normalized. Also stored per layer: the raw norm of the
+difference, its size relative to the mean activation norm, and the in-sample separation of
+the two sets along the direction (d-prime; optimistic, because it is measured on the prompts
+that defined the direction). `suggested` is the row with the largest relative norm, excluding
+the embedding and the last layer; it is a starting point, and `modify.ablate_search` chooses
+by measured effect instead.
+
+```
+llmscan modify direction_extract MODEL POSITIVE NEGATIVE OUT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--positive` | path | required | prompts showing the behaviour (.txt, .json, .jsonl or .csv; path::field picks a field) |
+| `--negative` | path | required | contrasting prompts without it |
+| `--out` | path | required | direction file to write (.npz; must not exist) |
+| `--limit` | int (≥ 2) | `128` | prompts to use from each file |
+| `--offset` | int (≥ 0) | `0` | skip this many prompts first (keep the rest for evaluation) (advanced) |
+| `--batch` | int (≥ 1) | `16` | prompts per forward pass (advanced) |
+| `--device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+#### `llmscan modify head`
+
+Scale or remove individual attention heads in one or more layers (grouped-query aware).
+
+writes files
+
+target=output scales the head's columns of the attention output matrix, so the head's
+contribution scales by exactly `factor` (0 removes it); this is per query head and safe under
+grouped-query attention. target=query scales the head's query rows and bias, which multiplies
+its attention logits by `factor` (above 1 sharpens, below 1 flattens, 0 gives uniform
+attention). target=value scales value rows; with grouped-query attention a value head is
+shared, so every query head of the group must be selected. Peak memory: one attention matrix.
+
+```
+llmscan modify head MODEL SELECT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--layers` | str | `all` | layers: all, 3, 0-5 or 1,4,7-9 |
+| `--select` | str | required | head indices: 3, 0-5 or 1,4,7-9 |
+| `--factor` | float | `0.0` | multiplier: 0 removes, below 1 suppresses, above 1 amplifies |
+| `--target` | `output` \| `query` \| `value` | `output` | output: scale what the head writes (exact). query: scale its attention logits. value: scale its value vectors |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+| `--out` | path |  | where to write the modified copy (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
+
+#### `llmscan modify head_inspect`
+
+Per-head weight statistics: query, key, value and output norms and the size of each head's OV and QK circuits.
+
+Weight-only (no model run). `ov_norm` is ||O_h V_g||_F, the size of the map from what the
+head reads to what it writes; `qk_norm` is ||Q_h^T K_g||_F. With grouped-query attention several
+query heads share key/value head `kv_head`. Peak memory: one layer's four attention matrices.
+
+```
+llmscan modify head_inspect MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--layers` | str | `all` | layers: all, 3, 0-5 or 1,4,7-9 |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+
+#### `llmscan modify layer`
+
+Scale what whole layers write to the residual stream: attention, MLP or both (0 skips the sublayer).
+
+writes files
+
+Scales the output matrix (and bias) of the chosen sublayers, so each sublayer's residual
+contribution scales by exactly `factor`. Peak memory: one output matrix as float32.
+
+```
+llmscan modify layer MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--layers` | str | `all` | layers: all, 3, 0-5 or 1,4,7-9 |
+| `--component` | `attention` \| `mlp` \| `both` | `both` | which sublayer |
+| `--factor` | float | `0.0` | multiplier: 0 removes, below 1 suppresses, above 1 amplifies |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+| `--out` | path |  | where to write the modified copy (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
+
+#### `llmscan modify neuron`
+
+Amplify or suppress individual MLP neurons in one or more layers.
+
+writes files
+
+side=output scales the neuron's column of the MLP output matrix, which scales its
+contribution to the residual stream by exactly `factor`. side=input scales its row of the
+input matrix (and bias): `gate_proj` in gated MLPs, so the effect passes through the
+activation function and is not linear in `factor`. Peak memory: one MLP matrix as float32.
+
+```
+llmscan modify neuron MODEL NEURONS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--layers` | str | `all` | layers: all, 3, 0-5 or 1,4,7-9 |
+| `--neurons` | str | required | neuron indices: 7, 0-15 or 1,4,7-9 |
+| `--factor` | float | `0.0` | multiplier: 0 removes, below 1 suppresses, above 1 amplifies |
+| `--side` | `output` \| `input` | `output` | output: scale what the neuron writes (exact). input: scale its pre-activation |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+| `--out` | path |  | where to write the modified copy (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
+
+#### `llmscan modify neuron_inspect`
+
+Weight statistics of one layer's MLP neurons, and the tokens each neuron's output most promotes and suppresses.
+
+Weight-only. `tokens` projects each listed neuron's output column through the output head
+directly, ignoring later layers and the final norm, so it is a first-order reading and not a
+measured effect. Peak memory: the layer's MLP matrices, plus the output head when tokens > 0.
+
+```
+llmscan modify neuron_inspect MODEL LAYER [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--layer` | int (≥ 0) | required | layer index |
+| `--neurons` | str |  | neuron indices; default: the `top` neurons by output norm |
+| `--top` | int (≥ 1) | `10` | how many neurons to list when `neurons` is not given |
+| `--tokens` | int (≥ 0, ≤ 50) | `0` | tokens to list per neuron and direction (0 skips the output-head projection) |
+| `--heads` | int (≥ 1) |  | attention heads per layer, when there is no config.json (advanced) |
+
+#### `llmscan modify preview`
+
+Preview a weight edit without writing anything: the dry-run report plus the model's answer to a prompt before and after.
+
+requires `torch`, `transformers`
+
+The edit is evaluated once by `patch.apply_edit(dry_run=True)` and the edited tensors are
+applied through temporary hooks. `kl_first_token` is KL(original || edited) in nats for the
+first response token. Values are not rounded to the stored dtype, so an exported bf16/f16
+checkpoint can differ from the preview in the last bits.
+
+```
+llmscan modify preview MODEL OP PROMPT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--op` | str | required | the edit to preview, e.g. modify.neuron |
+| `--params` | json |  | that operation's parameters (model is filled in) |
+| `--prompt` | str | required | prompt to answer before and after |
+| `--max-new-tokens` | int (≥ 1) | `48` | length of each answer |
+| `--device` | str | `auto` | auto, cpu, cuda or mps (advanced) |
+
+#### `llmscan modify tensor`
+
+Edit the values of every tensor whose name matches a pattern: scale, add, set, zero, clamp or add noise.
+
+writes files
+
+Peak memory: one selected tensor as float32 (plus a same-size noise array for action=noise).
+
+```
+llmscan modify tensor MODEL SELECT [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory or .safetensors file |
+| `--select` | str | required | regular expression searched in tensor names |
+| `--action` | `scale` \| `add` \| `set` \| `zero` \| `clamp` \| `noise` | `scale` | what to do with the selected values |
+| `--value` | float | `1.0` | factor, addend, constant, clamp magnitude, or noise std as a fraction of the tensor's std |
+| `--rows` | str |  | restrict to these indices of the first axis (advanced) |
+| `--cols` | str |  | restrict to these indices of the second axis (advanced) |
+| `--seed` | int | `0` | seed for action=noise (advanced) |
+| `--out` | path |  | where to write the modified copy (must not exist) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
 
 ### patch
 
