@@ -27,6 +27,31 @@ from llmscan.safetensors_io import FLOAT_DTYPES, CheckpointError
 
 CHUNK = 1 << 22
 
+# Differing copies are not evidence of a fingerprint: fine-tunes, merges, quantized or pruned copies differ too.
+# Evidence needs one of two structures that those edits do not produce.
+TWO_LEVEL_VARIATION = 0.30  # largest step variation (std/mean of |difference|) accepted as "one fixed step"
+TWO_LEVEL_SHARE = 0.9       # share of the differing, non-permuted tensors that must be that regular
+TWO_LEVEL_WEIGHTS = 1000    # and they must hold at least this many differing weights
+CALIBRATION = (
+    f"threshold: step variation <= {TWO_LEVEL_VARIATION} in >= {TWO_LEVEL_SHARE:.0%} of the differing tensors. Measured on "
+    "SmolLM2-135M: dense and sparse fingerprints gave 0.02-0.20 in every tensor; scaling, noise, linear and slerp merges, "
+    "low-rank, quantization, pruning, low-bit and sanitizing edits gave 0.46-1.15. A Gaussian-carrier fingerprint is "
+    "not separable from those edits and is reported as insufficient evidence")
+
+
+def evidence_basis(result: dict) -> dict:
+    """Whether the differences have a structure ordinary edits do not: one fixed step, or exact permutations."""
+    rows = [r for r in result["tensors"] if "permutation" not in r]
+    regular = [r for r in rows if r["step_variation"] <= TWO_LEVEL_VARIATION]
+    weights = sum(round(r["differing_fraction"] * r["weights"]) for r in regular)
+    two_level = bool(rows) and len(regular) >= TWO_LEVEL_SHARE * len(rows) and weights >= TWO_LEVEL_WEIGHTS
+    permuted = bool(result["permuted_tensors"])
+    return {"met": two_level or permuted, "two_level_steps": two_level, "exact_permutations": permuted,
+            "regular_tensors": len(regular), "differing_tensors": len(rows), "regular_differing_weights": int(weights),
+            "rule": f"evidence needs differences of one fixed step (step variation <= {TWO_LEVEL_VARIATION}) in at least "
+                    f"{TWO_LEVEL_SHARE:.0%} of the differing tensors and {TWO_LEVEL_WEIGHTS} weights, or tensors whose rows or "
+                    "columns are an exact reordering of each other"}
+
 
 def _rows(ckpt, name: str):
     """float32 pieces of one tensor: row ranges of a matrix, or the whole of anything else."""

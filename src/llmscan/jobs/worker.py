@@ -62,7 +62,8 @@ def seed_everything(seed: int, requires: tuple[str, ...]) -> None:
     numpy.random.seed(seed % 4294967296)
     if "torch" in requires:
         try:
-            import torch
+            from llmscan import runtime as _runtime
+            torch = _runtime._torch()
 
             torch.manual_seed(seed)
         except ImportError:

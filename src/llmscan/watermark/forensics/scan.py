@@ -295,6 +295,12 @@ def signature(path: Path, job: ops.Job) -> dict[str, str]:
     return sig
 
 
+# Channels that record where and when a copy was made, not what was distributed: `cp -r`, an archive
+# extraction or a second download changes them. They can carry an identifier, so a difference is
+# reported, but it is never evidence of one.
+ENVIRONMENT_CHANNELS = ("files.timestamps", "download.records")
+
+
 def diff_signatures(sigs: list[dict[str, str]]) -> dict:
     keys = sorted(set().union(*sigs))
     differing = [k for k in keys if len({s.get(k) for s in sigs}) > 1]
@@ -304,5 +310,5 @@ def diff_signatures(sigs: list[dict[str, str]]) -> dict:
         if k.endswith("|bytes") and (k[:-6] + "|content") in sigs[0] and (k[:-6] + "|content") not in differing:
             layout_only.append(k[:-6])
     channels = [k for k in differing if not k.startswith("tensor|")]
-    return {"channels": channels, "tensors": tensors, "layout_only_files": layout_only,
-            "identical": not differing, "compared": len(keys)}
+    return {"channels": channels, "environment_channels": [k for k in channels if k in ENVIRONMENT_CHANNELS],
+            "tensors": tensors, "layout_only_files": layout_only, "identical": not differing, "compared": len(keys)}

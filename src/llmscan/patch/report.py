@@ -178,7 +178,7 @@ def verify(export: str | Path, source: str | Path | None = None, tensors: bool =
             if not ok:
                 problems.append("undo data does not match its recorded SHA-256")
     else:
-        result["undo"] = "not recorded"
+        result["undo"] = "withheld" if m.get("undo_withheld") else "not recorded"
     if tensors and m.get("tensors"):
         bad = []
         with _open(export) as b:

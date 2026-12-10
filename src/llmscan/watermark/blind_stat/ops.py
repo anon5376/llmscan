@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 import json
 import warnings
 from pathlib import Path
@@ -72,9 +73,11 @@ def tensor_op(job: ops.Job, p: dict) -> dict:
      ops.Param("low_bits", "int", "lowest mantissa bits to randomise in every matrix", default=1, minimum=0, maximum=23),
      ops.Param("noise", "float", "Gaussian noise, in standard deviations of each matrix", default=0.0, minimum=0.0, maximum=10.0),
      ops.Param("seed", "int", "random seed", default=0, advanced=True),
-     ops.Param("dry_run", "bool", "report what would change without writing", default=False)],
+     ops.Param("dry_run", "bool", "report what would change without writing", default=False),
+     _patch.UNDO_PARAM],
     writes=True, experimental=True,
 )
+@_patch.withholds_undo
 def sanitize_op(job: ops.Job, p: dict) -> dict:
     from llmscan.watermark.blind_stat.sanitize import sanitize
 
@@ -93,13 +96,18 @@ def sanitize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("strength", "float", "family-specific strength (step or amplitude in tensor standard deviations)", default=0.02, minimum=0.0),
      ops.Param("rate", "float", "share of positions used (LSB and QIM families)", default=1.0, minimum=0.0, maximum=1.0),
      ops.Param("pattern", "str", "regular expression selecting target tensors", default=""),
-     ops.Param("count", "int", "number of target tensors, chosen by key (0 = all matching)", default=0, minimum=0)],
+     ops.Param("count", "int", "number of target tensors, chosen by key (0 = all matching)", default=0, minimum=0),
+     ops.Param("dry_run", "bool", "report what would change without writing the copy or the secret", default=False),
+     _patch.UNDO_PARAM],
     writes=True, experimental=True,
 )
+@_patch.withholds_undo
 def fixture_embed_op(job: ops.Job, p: dict) -> dict:
     from llmscan.watermark.blind_stat.fixtures import embed
 
-    r = embed(p["model"], p["out"], p["family"], p["key"], p["strength"], p["rate"], p["pattern"] or None, p["count"], job=job)
+    r = embed(p["model"], p["out"], p["family"], p["key"], p["strength"], p["rate"], p["pattern"] or None, p["count"], dry_run=p["dry_run"], job=job)
+    if p["dry_run"]:
+        return {**r["patch"], "targets": len(r["secret"]["targets"])}
     atomic.write_text(Path(p["secret"]), json.dumps(r["secret"]) + "\n")
     return {"output": r["patch"]["output"], "secret": p["secret"], "targets": len(r["secret"]["targets"])}
 

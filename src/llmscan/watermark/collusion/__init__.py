@@ -14,6 +14,7 @@ Research notes: docs/research/63-collusion.md.
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,7 @@ USERS = ops.Param("users", "int", "number of registered users", default=1000, mi
 CODE = ops.Param("code", "choice", "tardos: bias-based code; uniform: independent fair bits", default="tardos", choices=("tardos", "uniform"))
 DESIGN = ops.Param("design", "choice", "how bits are spread over weights", default="dense", choices=designs.DESIGNS)
 DELTA = ops.Param("delta", "float", "mark amplitude as a fraction of each tensor's standard deviation", default=0.01, minimum=0, maximum=10)
+DRY_RUN = ops.Param("dry_run", "bool", "report what would change without writing", default=False)
 DENSITY = ops.Param("density", "float", "fraction of weights that carry (sparse design)", default=0.01, minimum=1e-6, maximum=1)
 
 
@@ -64,16 +66,18 @@ def simulate_op(job: ops.Job, p: dict) -> dict:
     [ops.Param("model", "path", "the original model (directory or .safetensors)", required=True),
      ops.Param("out", "path", "where to write the user's copy (must not exist)", required=True),
      ops.Param("user", "int", "user index (row of the code matrix)", required=True, minimum=0),
-     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY],
+     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY, DRY_RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def embed_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 4 arrays the size of the largest 2-D tensor, plus the code matrix (users x length bytes)."""
     if p["user"] >= p["users"]:
         raise ops.OperationError("user must be below users")
     _, x = codes.keyed(p["key"], p["length"], p["users"], p["code"])
     recipe = {"operation": "watermark.collusion.embed", **{k: p[k] for k in ("user", "length", "users", "code", "design", "delta", "density")}}
-    return designs.embed(Path(p["model"]), Path(p["out"]), p["key"], x[p["user"]], p["design"], p["delta"], p["density"], job, recipe)
+    return designs.embed(Path(p["model"]), Path(p["out"]), p["key"], x[p["user"]], p["design"], p["delta"], p["density"], job, recipe, p["dry_run"])
 
 
 @ops.operation(
@@ -87,6 +91,7 @@ def localize_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: one 16 MiB chunk per copy, plus one whole tensor per copy for the permutation check (2-D tensors up to 2^28 weights)."""
     out = _localize.localize(_paths(p["models"]), job)
     loc = {r["name"]: r["differing_fraction"] for r in out["tensors"]}
+    basis = _localize.evidence_basis(out)  # on every tensor, before the list is cut for display
     out["tensors"] = out["tensors"][:p["tensors"]]
     st = out.get("structure")
     findings = []
@@ -97,12 +102,20 @@ def localize_op(job: ops.Job, p: dict) -> dict:
     if out["permuted_tensors"]:
         findings.append(f"{len(out['permuted_tensors'])} tensors are row or column permutations of each other")
     differ = bool(out["tensors_differing"])
+    out["basis"] = basis
+    if differ and not basis["met"]:
+        findings.append("the copies differ, but not in a way that separates a fingerprint from an ordinary edit: " + basis["rule"])
+    verdict = "watermark-evidence" if basis["met"] else "insufficient-evidence" if differ else "no-evidence"
     out["evidence"] = Evidence(
-        method="collusion.localize", version=VERSION, verdict="watermark-evidence" if differ else "no-evidence",
-        score=float(st["differing_fraction"]) if st else float(bool(out["permuted_tensors"])), localization=loc, findings=findings,
+        method="collusion.localize", version=VERSION, verdict=verdict,
+        score=float(st["differing_fraction"]) if st else float(bool(out["permuted_tensors"])), localization=loc if basis["met"] else {},
+        findings=findings,
         alternatives=["the copies are different fine-tunes, quantizations or conversions rather than marked copies of one release",
-                      "a conversion tool rounded one copy differently"],
-        assumptions=["all copies derive from the same release", "weights that agree across all copies may still carry a mark the colluders cannot see"],
+                      "a conversion tool rounded one copy differently",
+                      "an edit that moves every weight by one fixed amount (a sign-step update) also gives two-level differences",
+                      "a tool that sorts or reorders hidden units for another reason gives permuted tensors"],
+        assumptions=["all copies derive from the same release", "weights that agree across all copies may still carry a mark the colluders cannot see",
+                     _localize.CALIBRATION],
     ).to_dict()
     return out
 
@@ -114,12 +127,14 @@ def localize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("out", "path", "where to write the combined copy (must not exist)", required=True),
      ops.Param("strategy", "choice", "how to combine weights that differ", default="average", choices=attacks.STRATEGIES),
      ops.Param("noise", "float", "noise level for strategy=noise, in units of the typical step between copies", default=1.0, minimum=0),
-     ops.Param("seed", "int", "random seed", default=0)],
+     ops.Param("seed", "int", "random seed", default=0), DRY_RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def attack_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: (copies + 2) arrays the size of the largest tensor that differs."""
-    return attacks.attack(_paths(p["models"]), Path(p["out"]), p["strategy"], p["seed"], p["noise"], job)
+    return attacks.attack(_paths(p["models"]), Path(p["out"]), p["strategy"], p["seed"], p["noise"], job, p["dry_run"])
 
 
 @ops.operation(

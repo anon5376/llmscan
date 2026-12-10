@@ -6,6 +6,7 @@ Peak memory is tensor-bounded, not checkpoint-bounded: see transforms.py.
 """
 from __future__ import annotations
 
+from llmscan import patch as _patch
 import fnmatch
 from pathlib import Path
 
@@ -70,8 +71,10 @@ def _result(result, targets, memory):
     "Apply architecture-valid permutations, scalings, value-head or residual-stream rotations; does not certify erasure.",
     COMMON + [ops.Param("method", "choice", default="permute", choices=("permute", "scale", "rotate", "residual")),
               ops.Param("scale_power", "int", "power-of-two exponents drawn uniformly from [-p,p]",
-                        default=1, minimum=0, maximum=8, advanced=True)],
+                        default=1, minimum=0, maximum=8, advanced=True),
+     _patch.UNDO_PARAM],
     writes=True, experimental=True)
+@_patch.withholds_undo
 def symmetry(job, p):
     job.check()
     with _checkpoint(p["model"]) as ckpt:
@@ -94,8 +97,10 @@ def symmetry(job, p):
               ops.Param("bits", "int", "signed symmetric rowwise requantization bits (stored dtype unchanged)",
                         default=8, minimum=2, maximum=16),
               ops.Param("rank", "int", "target rank for randomized projection", default=32, minimum=1, maximum=256),
-              ops.Param("repair", "bool", "restore input row RMS; no teacher or training, no quality guarantee", default=False)],
+              ops.Param("repair", "bool", "restore input row RMS; no teacher or training, no quality guarantee", default=False),
+     _patch.UNDO_PARAM],
     writes=True, experimental=True)
+@_patch.withholds_undo
 def numeric(job, p):
     job.check()
     with _checkpoint(p["model"]) as ckpt:

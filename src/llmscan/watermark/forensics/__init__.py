@@ -15,6 +15,7 @@ Research notes: docs/research/61-serialization-channels.md.
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from pathlib import Path
 
 from llmscan import ops
@@ -69,9 +70,15 @@ def diff_op(job: ops.Job, p: dict) -> dict:
     except (CheckpointError, OSError) as e:
         raise ops.OperationError(str(e)) from None
     d = _scan.diff_signatures(sigs)
-    ev = _scan.evidence([], {t: 1.0 for t in d["tensors"]}, d["channels"] + [f"tensor values: {t}" for t in d["tensors"][:20]])
+    distributed = [c for c in d["channels"] if c not in d["environment_channels"]]
+    ev = _scan.evidence([], {t: 1.0 for t in d["tensors"]}, distributed + [f"tensor values: {t}" for t in d["tensors"][:20]])
     if d["identical"]:
         ev.verdict, ev.findings = "no-evidence", ["every compared channel is byte-identical across the copies"]
+    elif not distributed and not d["tensors"]:
+        ev.verdict, ev.score = "no-evidence", 0.0
+    if d["environment_channels"]:
+        ev.findings.append("differs, but changes whenever a copy is made (cp -r, extraction, a second download), so it is not counted: "
+                           + ", ".join(d["environment_channels"]))
     return {"copies": len(paths), **d, "evidence": ev.to_dict()}
 
 
@@ -138,16 +145,23 @@ RUN = ops.Param("verify", "choice", "compare outputs with the source: when the r
                 default="auto", choices=("auto", "yes", "no"))
 
 
+DRY_RUN = ops.Param("dry_run", "bool", "report what would change without writing", default=False)
+
+
 @ops.operation(
     "watermark.forensics.permute_units",
     "Research fixture: write a copy whose MLP hidden units are in an identifier-keyed order.",
     [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True),
-     ops.Param("identifier", "str", "the identifier to encode", default="user-0001"), RUN],
+     ops.Param("identifier", "str", "the identifier to encode", default="user-0001"), RUN, DRY_RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def permute_units_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time."""
-    out = _symmetry.permute(Path(p["model"]), Path(p["out"]), p["identifier"], job)
+    out = _symmetry.permute(Path(p["model"]), Path(p["out"]), p["identifier"], job, p["dry_run"])
+    if p["dry_run"]:
+        return out
     out["outputs"] = _compare_outputs(p["model"], p["out"], job, p["verify"])
     return out
 
@@ -155,15 +169,19 @@ def permute_units_op(job: ops.Job, p: dict) -> dict:
 @ops.operation(
     "watermark.forensics.canonical_units",
     "Write a copy whose MLP hidden units are sorted by their own weights, removing any identifier in their order.",
-    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True), RUN],
+    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True), RUN, DRY_RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def canonical_units_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time.
 
     Reordering changes the order of a floating-point sum, so outputs agree to rounding error, not to the last bit;
     the result reports the largest logit difference observed.
     """
-    out = _symmetry.canonical(Path(p["model"]), Path(p["out"]), job)
+    out = _symmetry.canonical(Path(p["model"]), Path(p["out"]), job, p["dry_run"])
+    if p["dry_run"]:
+        return out
     out["outputs"] = _compare_outputs(p["model"], p["out"], job, p["verify"])
     return out

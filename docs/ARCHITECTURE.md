@@ -66,6 +66,9 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
 - **Watermark results:** detectors return `llmscan.watermark.Evidence` (three-valued verdict,
   score, optional p-value and calibrated confidence, per-tensor localization, findings,
   alternatives, assumptions). Removal methods produce weights through `apply_edit`.
+  Operations that remove or embed a watermark are wrapped in `patch.withholds_undo`: their exports
+  carry no undo data, the manifest records `undo_withheld` with the source id, and `patch.rollback`
+  refuses. Their `undo=PATH` parameter writes the undo data to a new path outside the export.
 - **Front ends:** `ops.all_operations()`, `Operation.describe()`, `ops.run(name, params, job)`.
 
 ## Compatibility

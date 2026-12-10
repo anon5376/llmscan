@@ -30,7 +30,8 @@ PASSAGES = [
 def measure(path: Path, reference_logits: list | None = None) -> dict:
     """Mean loss (nats per token) on the passages; with `reference_logits`, also the divergence from them."""
     from llmscan import runtime
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
 
     m = runtime.load(path, device="cpu")
     nll = n = 0

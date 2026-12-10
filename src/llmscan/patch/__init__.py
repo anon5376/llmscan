@@ -10,6 +10,10 @@ never touches the source and never replaces an existing path.
   `llmscan-patch.json` (recipe, per-tensor change statistics and SHA-256, hashes of every source
   and output file) and `llmscan-undo.bin` (the original bytes of every changed tensor plus the
   source's headers), from which `rollback` rebuilds the source byte for byte.
+- Operations whose purpose would be undone by that file (removing or embedding a watermark) run
+  under `options(undo=False)`: no pre-edit bytes are written, the manifest says
+  `"undo_withheld"`, and `rollback` refuses. `options(undo=PATH)` writes the undo data to a new
+  path outside the export instead. `withholds_undo` and `UNDO_PARAM` give an operation both.
 - A killed process leaves no output, only `OUT.llmscan-job/`; see `llmscan.patch.journal`.
   When the recipe is replayable (`recipe_for`), a re-run reuses every tensor already computed.
 - Each export is appended to the local history (`llmscan.patch.history`).
@@ -24,6 +28,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import functools
 import hashlib
 import json
 import shutil
@@ -44,10 +49,10 @@ from llmscan.patch.journal import State, replayable
 from llmscan.safetensors_io import FLOAT_DTYPES, Checkpoint, CheckpointError
 
 __all__ = ["MANIFEST", "UNDO", "apply_edit", "file_hashes", "manifest_path", "options", "read_manifest",
-           "recipe_for", "sha256", "undo_path"]
+           "recipe_for", "sha256", "undo_path", "withholds_undo", "UNDO_PARAM"]
 
 _OPTIONS: contextvars.ContextVar[dict] = contextvars.ContextVar("llmscan_patch_options", default={})
-_DEFAULTS = {"reversible": True, "resumable": True, "history": True}
+_DEFAULTS = {"reversible": True, "resumable": True, "history": True, "undo": True}
 
 
 @contextlib.contextmanager
@@ -56,6 +61,8 @@ def options(**values):
 
     `reversible=False` writes no undo data (saves the changed tensors' size on disk; no rollback),
     `resumable=False` keeps no resume cache, `history=False` appends nothing to the history.
+    `undo=False` withholds undo data and says so in the manifest; `undo=PATH` writes it to that new
+    path, which must lie outside the export, instead of beside the export.
     """
     unknown = set(values) - set(_DEFAULTS)
     if unknown:
@@ -67,8 +74,38 @@ def options(**values):
         _OPTIONS.reset(token)
 
 
-def _option(name: str) -> bool:
+def _option(name: str):
     return _OPTIONS.get().get(name, _DEFAULTS[name])
+
+
+UNDO_PARAM = ops.Param(
+    "undo", "path", "also write undo data (the weights as they were before this operation) to this new path, outside "
+    "the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation",
+    default=None, advanced=True)
+
+
+def withholds_undo(fn):
+    """For an operation that removes or embeds a watermark: no undo data unless the caller names a path (`UNDO_PARAM`)."""
+    @functools.wraps(fn)
+    def run(job, p):
+        with options(undo=p.get("undo") or False):
+            return fn(job, p)
+    return run
+
+
+def _undo_target(out: Path, source: Path) -> Path | None:
+    """Where undo data goes when it is not kept with the export; refuses a path that exists or is in the way."""
+    undo = _option("undo")
+    if undo is True or undo is False or not _option("reversible"):
+        return None
+    target = Path(undo)
+    container.refuse_output(target, source)
+    o, t = out.resolve(), target.resolve()
+    if t == o or o in t.parents or t in o.parents or t in (undo_path_for_file(out).resolve(), manifest_path_for_file(out).resolve()):
+        raise ops.OperationError(f"undo: {target} is, or is inside, or contains the output {out}; choose a path elsewhere")
+    if not target.parent.is_dir():
+        raise ops.OperationError(f"undo: {target.parent} is not a directory")
+    return target
 
 
 def recipe_for(op_name: str, params: dict, source_param: str = "model", out_param: str = "out") -> dict:
@@ -196,10 +233,24 @@ def seal(ckpt: Checkpoint, source: Path, built: Path, out: Path, touched: list[s
         "parent": parent["id"] if parent and parent.get("output_id") == source_id and "id" in parent else None,
         "undo": None,
     }
+    external = _undo_target(out, source)
+    beside = _option("reversible") and _option("undo") is True
+    if _option("reversible") and not beside:
+        # pre-edit hashes of the changed tensors would confirm a guess of the original; the file hashes identify it
+        record["tensors"] = {n: {k: v for k, v in t.items() if k != "before_sha256"} for n, t in record["tensors"].items()}
+        record["undo_withheld"] = {"reason": "this operation removes or embeds a watermark; undo data would reverse it",
+                                   "source_id": source_id, "kept_elsewhere": external is not None}
     if steps is not None:
         record["steps"] = steps
     undo_build = built / UNDO if is_dir else state.dir / "undo.bin"
-    if _option("reversible"):
+    if external is not None:
+        job.report(0.92, "writing undo data")
+        staged = state.dir / "undo.external"
+        container.write_patch(staged, ckpt, None, changed, {"manifest": ident, "source_id": source_id, "output_id": output_id},
+                              original_hashes=source_hashes)
+        record["undo_withheld"].update(sha256=sha256(staged), bytes=staged.stat().st_size)
+        atomic.write(external, lambda tmp: shutil.copyfile(staged, tmp))
+    if beside:
         job.report(0.92, "writing undo data")
         container.write_patch(undo_build, ckpt, None, changed, {"manifest": ident, "source_id": source_id, "output_id": output_id},
                               original_hashes=source_hashes)
@@ -219,7 +270,8 @@ def seal(ckpt: Checkpoint, source: Path, built: Path, out: Path, touched: list[s
         atomic.write_text(final_manifest, text)
         container.publish(built, out)  # last: an export that exists is complete
     result = {"dry_run": False, "output": str(out), "manifest": str(final_manifest), "changed": changed,
-              "summary": record["summary"], "undo": str(undo_path_for_file(out) if not is_dir else out / UNDO) if record["undo"] else None,
+              "summary": record["summary"],
+              "undo": str(undo_path_for_file(out) if not is_dir else out / UNDO) if record["undo"] else str(external) if external else None,
               "id": ident, "resumed_tensors": state.reused}
     if _option("history"):
         try:
@@ -236,6 +288,10 @@ def undo_path_for_file(out: Path) -> Path:
     return out.with_name(out.name + "." + UNDO)
 
 
+def manifest_path_for_file(out: Path) -> Path:
+    return out.with_name(out.name + "." + MANIFEST)
+
+
 def apply_edit(source: str | Path, out: str | Path | None, edit: Edit, recipe: dict,
                dry_run: bool = False, job: ops.Job | None = None) -> dict:
     job = job or ops.Job()
@@ -250,6 +306,7 @@ def apply_edit(source: str | Path, out: str | Path | None, edit: Edit, recipe: d
             raise ops.OperationError("out is required unless dry_run is set")
         out = Path(out)
         container.refuse_output(out, source)
+        _undo_target(out, source)
         space = _space(ckpt, out.parent)
         if not space["enough_space"]:
             raise ops.OperationError(f"{out.parent} has {space['free_bytes']} bytes free; the export needs at least {space['output_bytes']}")

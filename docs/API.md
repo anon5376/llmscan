@@ -1997,6 +1997,7 @@ Apply noise, requantization or randomized low-rank projection, optionally restor
 | `bits` | int (≥ 2, ≤ 16) | `8` | signed symmetric rowwise requantization bits (stored dtype unchanged) |
 | `rank` | int (≥ 1, ≤ 256) | `32` | target rank for randomized projection |
 | `repair` | bool | `false` | restore input row RMS; no teacher or training, no quality guarantee |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.blind_remove_symmetry`
 
@@ -2013,6 +2014,7 @@ Apply architecture-valid permutations, scalings, value-head or residual-stream r
 | `max_tensor_mib` | float (≥ 1e-06, ≤ 1.04858e+06) | `1024.0` | largest decoded tensor allowed; not total process RSS (advanced) |
 | `method` | `permute` \| `scale` \| `rotate` \| `residual` | `permute` |  |
 | `scale_power` | int (≥ 0, ≤ 8) | `1` | power-of-two exponents drawn uniformly from [-p,p] (advanced) |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.blind_stat_capability`
 
@@ -2055,6 +2057,8 @@ Research fixture: embed a keyed mark of a known family in a copy of a checkpoint
 | `rate` | float (≥ 0, ≤ 1) | `1.0` | share of positions used (LSB and QIM families) |
 | `pattern` | str | `` | regular expression selecting target tensors |
 | `count` | int (≥ 0) | `0` | number of target tensors, chosen by key (0 = all matching) |
+| `dry_run` | bool | `false` | report what would change without writing the copy or the secret |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.blind_stat_fixture_verify`
 
@@ -2084,6 +2088,7 @@ Write a copy with blind removal attempts applied: reorder MLP neurons, add noise
 | `noise` | float (≥ 0, ≤ 10) | `0.0` | Gaussian noise, in standard deviations of each matrix |
 | `seed` | int | `0` | random seed (advanced) |
 | `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.blind_stat_tensor`
 
@@ -2107,6 +2112,7 @@ Write a copy moved to a canonical point of its symmetry orbit (neuron/head order
 | `model` | path | required | model directory or .safetensors file (the only checkpoint used) |
 | `out` | path |  | output directory (must not exist) |
 | `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.collusion.attack`
 
@@ -2123,6 +2129,8 @@ Peak memory: (copies + 2) arrays the size of the largest tensor that differs.
 | `strategy` | `average` \| `median` \| `interleave` \| `tensorwise` \| `minority` \| `majority` \| `minmax` \| `noise` | `average` | how to combine weights that differ |
 | `noise` | float (≥ 0) | `1.0` | noise level for strategy=noise, in units of the typical step between copies |
 | `seed` | int | `0` | random seed |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.collusion.capability`
 
@@ -2157,6 +2165,8 @@ Peak memory: about 4 arrays the size of the largest 2-D tensor, plus the code ma
 | `design` | `dense` \| `gaussian` \| `sparse` | `dense` | how bits are spread over weights |
 | `delta` | float (≥ 0, ≤ 10) | `0.01` | mark amplitude as a fraction of each tensor's standard deviation |
 | `density` | float (≥ 1e-06, ≤ 1) | `0.01` | fraction of weights that carry (sparse design) |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.collusion.localize`
 
@@ -2228,6 +2238,8 @@ the result reports the largest logit difference observed.
 | `model` | path | required | model directory, .safetensors or .gguf file |
 | `out` | path | required | where to write the copy (must not exist) |
 | `verify` | `auto` \| `yes` \| `no` | `auto` | compare outputs with the source: when the runtime is installed (auto), required (yes), skipped (no) |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.forensics.diff`
 
@@ -2255,6 +2267,8 @@ Peak memory: about 3 arrays the size of the largest MLP matrix; output compariso
 | `out` | path | required | where to write the copy (must not exist) |
 | `identifier` | str | `user-0001` | the identifier to encode |
 | `verify` | `auto` \| `yes` \| `no` | `auto` | compare outputs with the source: when the runtime is installed (auto), required (yes), skipped (no) |
+| `dry_run` | bool | `false` | report what would change without writing |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.forensics.plant`
 
@@ -2330,6 +2344,7 @@ Apply one robustness transformation to a copy of a model.
 | `text` | path |  | plain-text file for schemes or transformations that train the model |
 | `dry_run` | bool | `false` | report what would change without writing |
 | `options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.scheme_bench`
 
@@ -2380,6 +2395,7 @@ Embed a payload into a copy of a model with a published watermarking scheme.
 | `text` | path |  | plain-text file for schemes or transformations that train the model |
 | `dry_run` | bool | `false` | report what would change without writing |
 | `options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
+| `undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 ### `watermark.scheme_list`
 
