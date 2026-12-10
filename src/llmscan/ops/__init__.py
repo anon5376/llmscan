@@ -40,6 +40,7 @@ MODULES = [
     "llmscan.ops.inspect",
     "llmscan.patch.operations",
     "llmscan.lab",
+    "llmscan.modify",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}
