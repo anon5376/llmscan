@@ -122,6 +122,7 @@ rendered chat prompt and equal greedy continuation unless noted.
 | json_whitespace | yes | watermark-evidence | 0.0 | 0.0 | yes |
 | provenance_field | yes | insufficient | 0.0 | 0.0 | yes |
 | timestamps | yes | insufficient | 0.0 | 0.0 | yes |
+| extra_file (hidden file) | yes | watermark-evidence | 0.0 | 0.0 | yes |
 | template_comment | yes | insufficient | 0.0 (reported "not identical": template text changed) | 0.0 | **no** |
 | unknown_json_key | yes | insufficient | 0.0 (reported "not identical": a loader-visible key was added) | 0.0 | **no** |
 | zero_sign | no capacity: no tensor has 16 exact zeros | | | | |
@@ -130,10 +131,10 @@ rendered chat prompt and equal greedy continuation unless noted.
 pythia-70m: `zero_sign` and `tensor_order` both give diff = yes, 0.0 / 0.0 outputs, and scrubbed
 bytes equal to the scrubbed original (strict level).
 
-- **Preliminary**: H1 (a), (c), (d) hold for 10 of 12 available directory channels and for
+- **Preliminary**: H1 (a), (c), (d) hold for 11 of 13 available directory channels and for
   `zero_sign` on pythia-70m: bit-identical logits and a byte-identical canonical copy.
 - **Negative**: H1(b) as written ("our scanner flags the channel") holds on a lone copy only
-  for header padding and JSON whitespace. Metadata, order, provenance and timestamp payloads
+  for header padding, JSON whitespace and hidden files. Metadata, order, provenance and timestamp payloads
   look like ordinary variation in one copy. They are found only by `diff` against a second copy.
 - **Negative**: `template_comment`. Scrub empties the comment (the identifier text is gone) but
   keeps the empty `{#- -#}` tag, because deleting a tag can change rendering (whitespace-control
