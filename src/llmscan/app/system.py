@@ -218,9 +218,9 @@ def estimate(op: ops.Operation, params: dict) -> dict:
         if mem["available_bytes"] is not None and weights > mem["available_bytes"]:
             warnings.append("This model is larger than the memory currently available; the run may be very slow or fail.")
     elif largest_tensor:
-        lines.append(f"Works one tensor at a time; the largest is {fmt_bytes(largest_tensor)} "
-                     f"({fmt_bytes(mem['available_bytes'])} of memory available).")
-        if mem["available_bytes"] is not None and largest_tensor * 3 > mem["available_bytes"]:
+        lines.append(f"Works one tensor at a time; the largest is {fmt_bytes(largest_tensor)} on disk and can need several "
+                     f"times that while it is worked on ({fmt_bytes(mem['available_bytes'])} of memory available).")
+        if mem["available_bytes"] is not None and largest_tensor * 8 > mem["available_bytes"]:
             warnings.append("The largest tensor is close to the memory currently available.")
     return {"inputs": inputs, "outputs": outputs, "memory": mem, "largest_tensor_bytes": largest_tensor,
             "lines": lines, "warnings": warnings}
