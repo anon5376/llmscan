@@ -2412,7 +2412,7 @@ llmscan watermark blind_remove_symmetry MODEL [--flags]
 
 Compare next-token log-probabilities of an original and a modified model directory (needs the runtime extra).
 
-**experimental**
+**experimental** · requires `torch`, `transformers`
 
 ```
 llmscan watermark blind_stat_capability ORIGINAL MODIFIED [--flags]
