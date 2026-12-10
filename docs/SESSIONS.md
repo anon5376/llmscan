@@ -5,3 +5,20 @@ verified before its work was merged.
 
 | Team | Session | Branch | Status | Verified by coordinator |
 |---|---|---|---|---|
+| K formats and writers | 4d330863c66a441da6a3ca0b9e157b48 | `toolkit/io` | running | |
+| Reversible patches and history | c00b6d4e47314233b6251005624c199b | `toolkit/patch` | running | |
+| G1 modification and ablation | 7229eb35cb964d6cb0d3f0093885db0f | `toolkit/modify` | running | |
+| G2 merge, prune, compress | b7aaca04f7ec4c82aad632ac47816f85 | `toolkit/merge` | running | |
+| H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | running | |
+| J evaluation | a2de0d30fa544d0fa0ae79b590798f97 | `toolkit/eval` | running | |
+| I integrity and forensics | 66686a1246a1416d9b9ea774ef07cd7b | `toolkit/integrity` | running | |
+| B watermark literature and baselines | 742487aefdb54d32b0af3a457d7a75a0 | `toolkit/wmlit` | running | |
+| F theoretical limits | 209b34783bee4acaa36a0ee54f1274bf | `toolkit/wmtheory` | running | |
+| E sealed fixtures | 6f839be2419347c9aa0d2f20deb7c169 | none (attachments only) | running | |
+| D1 blind detection, statistical | e480df773f614d7e9d8d34f1b10d0d2d | `toolkit/blind-stat` | running | |
+| D2 blind detection, functional | abef2df55fb34b67be293a497cb6dc8e | `toolkit/blind-func` | running | |
+| D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | running | |
+| C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | running | |
+
+Not yet started: macOS, Windows and Linux packaging (O, P, Q); independent code review (R);
+independent scientific review (S); the blind evaluation round.
