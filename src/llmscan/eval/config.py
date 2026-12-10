@@ -45,7 +45,7 @@ def _remote(standard, full=A) -> dict:
 BELEBELE = ("fra_Latn", "deu_Latn", "spa_Latn", "zho_Hans", "arb_Arab", "hin_Deva", "rus_Cyrl", "jpn_Jpan")
 
 SUITES = (
-    Suite("lm", "lm", "bundled:lm_en", "language modeling quality, perplexity", _n(12)),
+    Suite("lm", "lm", "bundled:lm_en", "language modeling quality, perplexity", _n(20)),
     Suite("code", "lm", "bundled:code_lm", "coding", _n(12)),
     Suite("facts", "multiple_choice", "bundled:facts", "factual accuracy", _n(30)),
     Suite("reasoning", "multiple_choice", "bundled:reasoning", "reasoning", _n(24)),

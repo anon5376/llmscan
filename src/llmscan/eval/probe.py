@@ -3,7 +3,7 @@
     python -m llmscan.eval.probe MODEL [device] [dtype] [repeats] [tokens]
 
 A fresh process is the only way to get a peak resident set size that belongs to this model alone.
-Prints one JSON object. Speeds are measured after one warm-up pass; decoding is forced to exactly
+Prints one JSON object. Speeds are measured after one full warm-up repeat; decoding is forced to exactly
 `tokens` new tokens (greedy, with the key-value cache), prefill is one forward pass over 256 tokens.
 """
 
@@ -75,8 +75,8 @@ def main(argv: list[str]) -> int:
         if m.device.startswith("cuda"):
             sys.modules["torch"].cuda.synchronize()
 
-    m.score_tokens(ids[:32])  # warm-up
-    m.model.generate(prompt, max_new_tokens=4, min_new_tokens=4, **kwargs)
+    m.score_tokens(ids)  # warm-up: the same work as one measured repeat
+    m.model.generate(prompt, max_new_tokens=tokens, min_new_tokens=tokens, **kwargs)
     prefill, decode, first = [], [], []
     for _ in range(repeats):
         sync(); t0 = time.perf_counter()

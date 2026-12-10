@@ -92,24 +92,28 @@ def describe_model(path: str | Path, hash_files: bool = False) -> dict:
     return info
 
 
-def nonfinite_weights(path: Path, job: ops.Job) -> int | None:
-    """Count NaN and infinite stored weights, one bounded block of one tensor at a time."""
+def nonfinite_weights(path: Path, job: ops.Job) -> tuple[int | None, dict]:
+    """Count NaN and infinite stored values, one bounded block of one tensor at a time; also
+    return the count per affected tensor (some architectures store -inf attention-mask buffers)."""
     try:
         from llmscan.checkpoint import open_checkpoint
 
-        bad = 0
+        bad, where = 0, {}
         with open_checkpoint(path) as ckpt:
             for name, t in ckpt.tensors.items():
                 job.check()
                 if not t.dtype.startswith(("F", "BF")):
                     continue
                 for block in ckpt.iter_values(name):
-                    bad += int(np.size(block) - np.count_nonzero(np.isfinite(block)))
-        return bad
+                    n = int(np.size(block) - np.count_nonzero(np.isfinite(block)))
+                    if n:
+                        bad += n
+                        where[name] = where.get(name, 0) + n
+        return bad, dict(list(where.items())[:20])
     except ops.Cancelled:
         raise
     except Exception:
-        return None
+        return None, {}
 
 
 def scalar(value, capability: str, unit: str, higher: bool | None, rule: str, tolerance: float | None = None,
@@ -140,7 +144,9 @@ def stability(ctx: Context, path: Path) -> None:
         "nats; same input scored twice", False, "absolute", 1e-3)
     ctx.metrics["stability.prefix_max_abs_diff"] = scalar(prefix if np.isfinite(prefix) else None, cap,
         "nats; prefix scored alone vs inside a longer input", False, "absolute", 1e-2)
-    ctx.metrics["stability.nonfinite_weights"] = scalar(nonfinite_weights(path, ctx.job), cap, "stored NaN or Inf values", False, "zero")
+    bad, where = nonfinite_weights(path, ctx.job)
+    ctx.metrics["stability.nonfinite_weights"] = scalar(bad, cap, "stored NaN or Inf values (see details.tensors)", False, "zero")
+    ctx.metrics["stability.nonfinite_weights"]["details"] = {"tensors": where}
 
 
 def dump_distribution(ctx: Context, rows: list[dict], out: Path) -> None:
