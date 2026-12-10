@@ -1,6 +1,11 @@
 # 34. Blind sanitisation judged by the owner's verifier
 
-Status: one host model, one key per fixture, one evaluation text.
+Status: one host model, one key per fixture, one evaluation text, the authors' own fixtures.
+Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)), where this sanitiser with default settings is removal method A: 5 of
+18 marked checkpoints had the mark removed under both owner verifiers, 9 kept it, 4 inputs were
+refused. The removal rates below hold for the fixture families listed and did not carry over to
+unseen designs. Inferring "removed" from the detectors' silence on the output was wrong for 5 of
+the 9 outputs on which the detectors were silent.
 
 ## Question
 

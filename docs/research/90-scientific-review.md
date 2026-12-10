@@ -1,7 +1,7 @@
 # 90. Independent scientific review
 
 Status: review by a session that wrote none of the research, code or fixtures it reviews.
-Corrections were applied directly to files 21-23, 31-35, 42, 50 and INDEX on branch
+Corrections were applied directly to files 21-23, 25, 31-35, 42, 50 and INDEX on branch
 `toolkit/scireview`; each is a separate commit that says why. No detector code or threshold
 was changed. Sealed blind-evaluation material (`docs/research/blind/`) was not opened.
 
@@ -25,7 +25,8 @@ Predictions written before the reviewer's runs:
 
 Outcome: R1, R2, R3 hold. R4 holds for every number rerun.
 
-Setup. Repository tree of `devin/1796912764-toolkit` at `ea62618`. Ubuntu, 8 vCPU, 31 GiB RAM,
+Setup. Repository tree of `devin/1796912764-toolkit` at `ea62618` for every run except where
+`c601381` is named; the branch was merged up to `ff56432` afterwards (§11). Ubuntu, 8 vCPU, 31 GiB RAM,
 no GPU. Python 3.11.18, torch 2.15.0, transformers 5.27.0, numpy 2.4.6, `pip install -e '.[runtime]'`
 plus `pyarrow`. Models from Hugging Face at pinned revisions: `HuggingFaceTB/SmolLM2-135M`
 `93efa2f097d58c2a74874c7e644dbc9b0cee75a2` (BF16), `Qwen/Qwen2.5-0.5B`
@@ -43,8 +44,7 @@ caveat**, **not supported**, **could not check**.
 
 1. **Negative. The blind statistical detector gives false `watermark-evidence`.** With unchanged
    code and thresholds: 3 of 28 public checkpoints outside the authors' zoo (§5.1); unmarked
-   SmolLM2-135M after five of six integer or codebook quantisations stored back as bf16 (the
-   sixth crashes the detector), after magnitude pruning at 30% and 50%, and after the detector's own sanitiser (§5.2).
+   SmolLM2-135M after six of six integer or codebook quantisations stored back as bf16, after magnitude pruning at 30% and 50%, and after the detector's own sanitiser (§5.2).
    The reported p-values (down to 0.0) are computed under a null that is not "no watermark"
    (§5.3). The earlier record said 0 of 68 and "integer-quantised checkpoints are outside this
    detector".
@@ -227,9 +227,11 @@ statistics in these three models was not established.
 
 The table, with the sub-test that fires in each row, is in the addendum of
 [33](33-blind-stat-clean-zoo.md). Summary: `watermark-evidence` for `int8_row`, `int4_row`,
-`q8_0`, `q4_0`, `nf4`, pruning at 0.3 and 0.5, and the sanitiser with `low_bits` 1 or 3;
+`q8_0`, `q4_0`, `nf4`, `int8`, pruning at 0.3 and 0.5, and the sanitiser with `low_bits` 1 or 3;
 `no-evidence` for `f16`, `bf16`, pruning at 0.1, permutation only and 1% noise only; the
-detector raises `TypeError` for `grid=int8`. All 211 large tensors are classed as native 16-bit
+for `grid=int8` the detector raised `TypeError` at `ea62618` and, after the formatting fix merged
+from the integration branch (`c601381`), returns `watermark-evidence` (pooled z -83.3, 771.2:
+bit 1 only). All 211 large tensors are classed as native 16-bit
 grid in every case, so the grid test gives no warning. NLL changes on a 132-token passage:
 `q8_0` +0.006, `int8_row` +0.018, sanitiser -0.002 nats per token, so three of the flagged files
 are functionally near-identical to the clean model.
@@ -517,9 +519,50 @@ once with frozen code, and a set of marked files the authors did not make.
 1. `blind_stat/detect.py`, `to_evidence`: `TypeError: unsupported format string passed to
    NoneType.__format__` when `pooled_rate` is `None`; reached by
    `compress.quantize grid=int8` on SmolLM2-135M followed by `watermark.blind_stat_detect`.
+   Fixed by the coordinating session in `c601381`; with the fix that file is called
+   `watermark-evidence`.
 2. `to_evidence` uses `max(pooled_z)`, so the bit-1 control statistic triggers
    `watermark-evidence`.
 3. The serial test includes stored zeros (and any repeated code) in the low-bit stream.
 4. The module docstring and the verdict name claim more than the null supports (§5.3).
 5. `bench removal` applies a bit-error rule in `owner_detects` that counts a mark at z = 407 as
    undetected (already noted in file 34).
+
+## 11. Consistency with sealed blind round 1 (added after the round was scored)
+
+Source: [40-blind-round-1](40-blind-round-1.md) at `ff56432`, public aggregates only. The
+reviewer did not see per-group tables, labels or fixtures. Files 20-35 and `README.md` were
+checked against it.
+
+| File | Claim checked | Round 1 says | Result | Action |
+|---|---|---|---|---|
+| 21 (Theorems 21.2, 21.3, corollaries) | Blind detection of keyed marks is impossible below an amplitude; `insufficient-evidence` is the usual answer | 1 of 18 detected; 14 to 18 abstentions per method | Consistent. Not a confirmation: failing to detect does not show that detection was impossible for those marks. | none |
+| 22 summary table | Listed mark properties are identifiable from one checkpoint | 0 of 8 held-out designs found; `theory_channels` (the 22.2 test) 2 false alarms on 10 controls | Not confirmed; cannot be refuted from aggregates | Note added; stays Preliminary |
+| 23, Proposition 23.1 | Symmetry re-randomisation has zero effect on an aligning verifier | Re-permutation: 23 of 26 hidden from the fixed verifier, 16 recovered by alignment, 7 not | Confirmed for 16 of 23; open for 7 (cause sealed) | Note added |
+| 23, Theorem 23.2 | Noise removal is a losing trade | 1% noise passes as removal for 5 of 26, int8 grid 9, re-save 6 | Consistent only for the mark class the theorem assumes; fragile marks exist | Scope note added |
+| 23, Theorem 23.7 | No blind certificate of removal | Silence of the detectors on the output was a wrong indicator of removal in 5 of 9 to 10 of 13 cases | Consistent in direction; not a test of the theorem | Note added |
+| 25, P1 | Low-bit channel classes | As a detector: 1 of 18, 2 false alarms on 10 | The file already calls P1 Negative as a universal claim | Row extended |
+| 32 | Fixture detection rates; "No sealed blind checkpoint has been scored yet" | 1 of 18; none of the held-out designs; localisation correct on the one hit | Fixture rates do not generalise; status line was out of date | Status replaced |
+| 33 | No clean checkpoint flagged | 0 false alarms on 10 controls, 8 abstained | Consistent; uninformative at n = 10. Does not offset the 3 of 28 in §5.1 | Status extended |
+| 34 | One-bit randomisation removes every LSB-domain fixture | Method A (the default sanitiser): 5 of 18 removed, 9 kept, 4 refused | Fixture result stands as a fixture result; does not generalise | Status replaced |
+| 35 | "Sealed blind evaluation has not happened"; strongest conclusions | as above | Out of date | Status replaced; conclusion 3 qualified |
+| 20, 24, 26-28, 30, 31 | Symmetries, registrations, limits | nothing in the round bears on them, or they agree (31: a blind party cannot certify removal) | Consistent | none |
+| `README.md` | "ranks suspicion; it never certifies a model clean"; no watermark-detection rate is stated | - | Consistent | none |
+
+Remarks on file 40-blind-round-1 itself (not edited; for the coordinating session):
+
+1. "A method's own claim that a mark was gone was wrong in 5 of 9 to 10 of 13 cases" (the
+   range omits C, 4 of 5). None of the four removal operations makes that claim. `claims_removed` is set by
+   `scripts/blind_round.py` as "the combined detector does not say `watermark-evidence` on the
+   output". The finding is therefore that detector silence is a bad indicator of removal, which
+   every research file already forbids as an inference.
+2. For method A the same rule runs the other way: §3.2 and §5.2 show the sanitiser's output is
+   often called `watermark-evidence`, so A "claims" few removals for a reason unrelated to
+   whether the mark is gone.
+3. All false alarms of `combined` (2 of 10) come from `theory_channels`; `blind_stat_detect`
+   had none on these 10 controls, with 8 abstentions.
+4. "This supports the theory files' position" is fair for the practical conclusion. It is not
+   evidence for the theorems: 17 misses or abstentions out of 18 are equally what a weak
+   detector on detectable marks would give.
+5. The file name shares the number 40 with `40-blind-func-hypotheses.md`.
+6. Not checked by the reviewer: any number in the file, since the inputs are sealed.

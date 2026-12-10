@@ -1,6 +1,10 @@
 # 35. Blind statistical approach: hypotheses scored, open problems
 
-Status: interim. Sealed blind evaluation has not happened.
+Status: interim. Sealed blind round 1 has been scored since this file was written ([40-blind-round-1](40-blind-round-1.md)): the
+statistical detector found 1 of 18 marked checkpoints and none of the 8 with a held-out mark
+design, abstained on 14 marked and 8 of 10 control checkpoints, and raised no false alarm on the
+10 controls. The fixture-based outcomes below (H1 to H8) are results on the authors' own
+development marks and are not confirmed on unseen designs.
 
 ## Hypotheses of doc 30 against the evidence of docs 32 to 34
 
@@ -41,6 +45,6 @@ All rows are **Preliminary**: one team, in-sample thresholds, one key per fixtur
    in float32, dithers, uses plus-or-minus-one changes, or re-rounds the way the host was rounded
    is missed (doc 31 gives the argument; doc 32 the measurements).
 3. Cheap blind sanitising removes fragile marks without detecting them and leaves robust keyed
-   marks intact; the blind party cannot verify either outcome (doc 34). The sanitised file is itself
+   marks intact (own fixtures; in sealed round 1 the default sanitiser removed 5 of 18 marks); the blind party cannot verify either outcome (doc 34). The sanitised file is itself
    called `watermark-evidence` by the detector (doc 33 addendum), so the detector cannot be used
    to check that sanitising worked.

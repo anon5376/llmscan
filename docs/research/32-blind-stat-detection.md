@@ -1,6 +1,9 @@
 # 32. Blind statistical detector: development results on own fixtures
 
-Status: development results. No sealed blind checkpoint has been scored yet. Every number here
+Status: development results on the authors' own fixtures. Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)) has since
+been scored: this detector found 1 of 18 marked checkpoints, abstained on 14 and missed 3, and no
+method found any of the 8 checkpoints whose mark design was held out of the development set. The
+fixture detection rates below therefore do not carry over to unseen designs. Every number here
 comes from fixtures this team made itself, so none of it is blind evidence.
 
 ## Question

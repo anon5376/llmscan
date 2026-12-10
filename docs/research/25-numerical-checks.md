@@ -40,7 +40,7 @@ in RAM. It samples at most `sample` matrices per kind and never loads the whole 
 
 | # | Registered outcome | SmolLM2 | Qwen | Pythia | Status |
 |---|---|---|---|---|---|
-| P1 | low bit uniform in ≥ 95% of large tensors | pass: 211/211, LSB fraction 0.4954-0.5023 | **fail: 0/169**, median LSB fraction 0.4288 | pass: 26/26, 0.4983-0.5015 | Negative as a universal claim |
+| P1 | low bit uniform in ≥ 95% of large tensors | pass: 211/211, LSB fraction 0.4954-0.5023 | **fail: 0/169**, median LSB fraction 0.4288 | pass: 26/26, 0.4983-0.5015 | Negative as a universal claim. As a detector on sealed round 1 the same channel test gave 2 false alarms on 10 controls and 1 detection on 18 marked (file 40-blind-round-1) |
 | P2 synthetic | power within 3 s.e.; α+β ≥ 0.91 at c = 0.5 | pass (host-independent): power 0.0695/0.1735/0.884 against 0.071/0.174/0.882 at c = 0.5/1/2; observed α+β 0.99 | same | same | Reproduced (textbook) |
 | P2 real | shift < 5% of natural spread; 0 informed bit errors | pass: ≤ 0.5% rms, ≤ 1.3% kurtosis, 0 errors | pass: ≤ 0.3%, ≤ 1.5%, 0 errors | pass: ≤ 0.3%, ≤ 0.5%, 0 errors | Preliminary |
 | P3 decoding | bit error = Q(ε√n_b/σ_a) within 3 s.e. | pass | pass | pass | Preliminary |

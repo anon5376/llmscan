@@ -32,4 +32,4 @@
 | [63](63-collusion.md) | What can holders of several fingerprinted copies localize, infer and remove? | Preliminary (own fixtures) |
 | [64](64-amplitude-and-precision-floor.md) | How small can a weight-space fingerprint be in a bf16 checkpoint? | Preliminary, one model |
 | [g1](g1-directional-ablation.md) | Directional ablation with a searched kernel | Preliminary, one model |
-| [90](90-scientific-review.md) | Independent scientific review: which claims survive reproduction, proof checking and attacks? | Review; corrections applied to files 21-23, 31-35, 42, 50 |
+| [90](90-scientific-review.md) | Independent scientific review: which claims survive reproduction, proof checking and attacks? | Review; corrections applied to files 21-23, 25, 31-35, 42, 50; checked against blind round 1 |

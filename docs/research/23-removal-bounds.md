@@ -25,6 +25,13 @@ matrices, embeddings, the residual-stream axis) keep their part. Measured in fil
 `permute` alone, without realignment, the owner's z stays between 9 and 4735 for every fixture
 except `order`.
 
+Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md), limits study) is consistent with (c) in part only. Of 26 marked
+checkpoints, re-permutation hid the mark from the fixed-coordinate verifier in 23 and the aligned
+verifier recovered 16 of those; 7 stayed unread by both. The public aggregate does not say
+whether those 7 are marks carried by the unit order itself (which permutation does remove),
+alignment failures, or something else, so "zero effect against V-aligning" is confirmed for 16
+of 23 and open for 7. The proposition assumes the alignment step (a) succeeds.
+
 *Proof.* (a) Unit `π(i)` of the suspect is within `max‖δ_i + z_i‖` of `r_i` and farther than
 that from every other `r_j` by the triangle inequality. (b) Linear regression. (c) `g` is then a
 known bijection. ∎
@@ -34,6 +41,13 @@ known bijection. ∎
 of the information. Whether real units are separated enough is prediction P9.
 
 ## Theorem 23.2 (additive noise: converse and achievability). Preliminary (proof)
+
+Scope, added after sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)): the theorem is about marks with the stated
+energy `n ε̄²` read by an informed verifier. It does not say that marks in general survive cheap
+processing. In the round's limits study, 1% noise passed as removal under both owner verifiers
+for 5 of 26 marked checkpoints, an int8 grid for 9, and a float32 or float16 re-save for 6 each
+(capability for these rows is not reported there). Those marks were fragile; the theorem is
+silent about them.
 
 Let the remover output `w' + Z`, `Z ~ N(0, σ_a² I_n)`, possibly followed by any processing
 (rounding, casting, a format change). Let the mark be `δ_M`, `M` uniform on `[N]`, with
@@ -181,6 +195,12 @@ probability `p` on clean inputs, and by 23.5 the claim is false on the marked on
 moves the checkpoint by the distance between unrelated training runs.
 
 *Proof.* The laws of the input are identical in the two cases. ∎
+
+Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)) agrees in direction, on a different object: there "removed" was
+inferred from the combined detector not saying `watermark-evidence` on the output, and that
+inference was wrong in 5 of 9 (method A), 10 of 13 (B), 4 of 5 (C) and 10 of 13 (D) cases.
+This is an empirical failure of detector silence as a certificate, not a test of the theorem's
+21.2b scheme.
 
 Scope (file 90 §4): only the first clause is proved. The second rests on 23.5, which assumes an
 aligning verifier with no rejection radius and directions to the other copies that are uniform

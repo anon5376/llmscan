@@ -139,6 +139,12 @@ factor 1.047 at the measured `τ = 0.046`, below sampling noise. Permutations ar
 
 ## Summary: a mark is identifiable from one checkpoint when
 
+Not confirmed on unseen marks. In sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)) the detectors built on these rows
+found 1 of 18 marked checkpoints and none of the 8 whose design was held out of the development
+set, and `watermark.theory_channels`, which implements the uniform-low-bit test of 22.2, raised
+2 false alarms on 10 unmarked controls. Whether the missed marks fall inside a row of this table
+is sealed, so the table is neither confirmed nor refuted; it stays Preliminary.
+
 | Mark property | Null that exposes it | Result |
 |---|---|---|
 | touches a deterministic channel (zero low bits, grid, tied values) | pipeline determinism | 22.1, size 0 |

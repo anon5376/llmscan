@@ -1,6 +1,9 @@
 # 33. Blind statistical detector: false positives on clean public checkpoints
 
 Status: development zoo (thresholds were tuned on it) plus 13 held-out models scored once.
+Sealed blind round 1 ([40-blind-round-1](40-blind-round-1.md)): 0 false alarms on 10 unmarked controls, of which the detector
+abstained on 8 and cleared 2. That is consistent with the rates here and too small to bound them
+(one-sided 95% upper bound 26% on 10).
 
 ## Question
 
@@ -183,7 +186,7 @@ was not checked (they are gated).
 | `compress.quantize grid=q8_0` | +0.006 | watermark-evidence | 7.5e-276 | -98.1, 31.5 | pooled pair on bit 1; 162 serial |
 | `compress.quantize grid=q4_0` | +0.44 | watermark-evidence | 0.0 | -1091.1, -6.1 | 210 serial |
 | `compress.quantize grid=nf4` | +0.28 | watermark-evidence | 0.0 | -92.7, 8.7 | pooled pair on bit 1; 210 serial |
-| `compress.quantize grid=int8` | +0.023 | detector crashes (`TypeError` in `to_evidence`) | | | reported to the coordinating session |
+| `compress.quantize grid=int8` | +0.023 | watermark-evidence (after the formatting fix in `c601381`; before it the detector raised `TypeError` in `to_evidence`) | 0.0 | -83.3, 771.2 | pooled pair on bit 1; 14 pair, 3 role groups, 14 serial |
 | `compress.quantize grid=f16` or `bf16` | 0 | no-evidence | - | 1.0, -1.5 | - |
 | `compress.prune sparsity=0.1` | +0.09 | no-evidence | - | 1.5, -1.4 | - |
 | `compress.prune sparsity=0.3` | +0.96 | watermark-evidence | 2.0e-136 | 2.4, 1.8 | 14 tensors serial (max z 25.1) |
