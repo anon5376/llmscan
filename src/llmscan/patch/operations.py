@@ -105,6 +105,12 @@ def rollback(job: ops.Job, p: dict) -> dict:
     """Peak memory: 1 MiB blocks. Every rebuilt file is checked against its recorded SHA-256 before it is published."""
     export = Path(p["export"])
     patch_file = Path(p["patch"]) if p["patch"] else patch.undo_path(export)
+    withheld = (patch.read_manifest(export) or {}).get("undo_withheld")
+    if not patch_file.is_file() and withheld:
+        raise ops.OperationError(
+            f"{export} was exported with undo data withheld ({withheld.get('reason', 'by the operation that made it')}); "
+            f"it cannot be rolled back from the export alone. Its source has id {withheld.get('source_id')}"
+            + ("; pass patch=<the file written with undo=...> to rebuild it" if withheld.get("kept_elsewhere") else ""))
     if not patch_file.is_file():
         raise ops.OperationError(f"{export} has no undo data ({patch_file}); it was exported without it or the file was removed")
     plan = _rollback_plan(export, patch_file)

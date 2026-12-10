@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from llmscan import ops
 from llmscan.watermark import schemes
 from llmscan.watermark.schemes import attacks
@@ -33,8 +34,10 @@ def scheme_list(job: ops.Job, p: dict) -> dict:
      P("out", "path", "where to write the marked copy (must not exist)", default=None), _KEY,
      P("message", "str", "payload message; the embedded bits are HMAC(key, message)", default=""),
      P("mode", "str", "direct (default), train, or sft/emb for instructional", default=None, advanced=True),
-     _TEXT, P("dry_run", "bool", "report what would change without writing", default=False), _OPTIONS],
+     _TEXT, P("dry_run", "bool", "report what would change without writing", default=False), _OPTIONS,
+     _patch.UNDO_PARAM],
     writes=True, experimental=True)
+@_patch.withholds_undo
 def scheme_embed(job: ops.Job, p: dict) -> dict:
     opts = _options(p)
     if p["scheme"] != "emmark" and p["scheme"] != "instructional":
@@ -65,8 +68,10 @@ def scheme_verify(job: ops.Job, p: dict) -> dict:
      P("kind", "choice", "transformation", required=True, choices=(*attacks.KINDS, "finetune")),
      P("amount", "float", "bits (quantize), fraction zeroed (prune), sigma / std (noise), weight of other (merge)", default=0.0),
      P("other", "path", "second checkpoint for merge", default=None), _TEXT,
-     P("dry_run", "bool", "report what would change without writing", default=False), _OPTIONS],
+     P("dry_run", "bool", "report what would change without writing", default=False), _OPTIONS,
+     _patch.UNDO_PARAM],
     writes=True, experimental=True)
+@_patch.withholds_undo
 def scheme_attack(job: ops.Job, p: dict) -> dict:
     opts = _options(p)
     if p["other"]:

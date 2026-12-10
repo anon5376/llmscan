@@ -15,6 +15,7 @@ Research notes: docs/research/61-serialization-channels.md.
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from pathlib import Path
 
 from llmscan import ops
@@ -142,9 +143,11 @@ RUN = ops.Param("verify", "choice", "compare outputs with the source: when the r
     "watermark.forensics.permute_units",
     "Research fixture: write a copy whose MLP hidden units are in an identifier-keyed order.",
     [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True),
-     ops.Param("identifier", "str", "the identifier to encode", default="user-0001"), RUN],
+     ops.Param("identifier", "str", "the identifier to encode", default="user-0001"), RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def permute_units_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time."""
     out = _symmetry.permute(Path(p["model"]), Path(p["out"]), p["identifier"], job)
@@ -155,9 +158,11 @@ def permute_units_op(job: ops.Job, p: dict) -> dict:
 @ops.operation(
     "watermark.forensics.canonical_units",
     "Write a copy whose MLP hidden units are sorted by their own weights, removing any identifier in their order.",
-    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True), RUN],
+    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True), RUN,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def canonical_units_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time.
 

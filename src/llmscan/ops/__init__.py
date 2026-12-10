@@ -218,7 +218,7 @@ class Operation:
         }
 
 
-OUTPUT_PARAMS = ("out", "csv", "report", "secret", "workdir")  # parameters an operation writes to
+OUTPUT_PARAMS = ("out", "csv", "report", "secret", "workdir", "undo")  # parameters an operation writes to
 _INPUT_LISTS = ("models", "vectors")  # parameters that list input paths (JSON list or comma-separated)
 
 

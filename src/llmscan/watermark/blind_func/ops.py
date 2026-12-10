@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from dataclasses import asdict
 from pathlib import Path
 
@@ -107,9 +108,11 @@ def blind_func_scan(job: ops.Job, p: dict) -> dict:
     "Peak memory: one decoder layer as float64.",
     [MODEL,
      ops.Param("out", "path", "output directory (must not exist)"),
-     ops.Param("dry_run", "bool", "report what would change without writing", default=False)],
+     ops.Param("dry_run", "bool", "report what would change without writing", default=False),
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def canonicalize(job: ops.Job, p: dict) -> dict:
     with _open(p["model"]) as ckpt:
         lay = layout(ckpt)

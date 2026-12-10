@@ -14,6 +14,7 @@ Research notes: docs/research/63-collusion.md.
 
 from __future__ import annotations
 
+from llmscan import patch as _patch
 from pathlib import Path
 
 import numpy as np
@@ -64,9 +65,11 @@ def simulate_op(job: ops.Job, p: dict) -> dict:
     [ops.Param("model", "path", "the original model (directory or .safetensors)", required=True),
      ops.Param("out", "path", "where to write the user's copy (must not exist)", required=True),
      ops.Param("user", "int", "user index (row of the code matrix)", required=True, minimum=0),
-     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY],
+     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY,
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def embed_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: about 4 arrays the size of the largest 2-D tensor, plus the code matrix (users x length bytes)."""
     if p["user"] >= p["users"]:
@@ -114,9 +117,11 @@ def localize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("out", "path", "where to write the combined copy (must not exist)", required=True),
      ops.Param("strategy", "choice", "how to combine weights that differ", default="average", choices=attacks.STRATEGIES),
      ops.Param("noise", "float", "noise level for strategy=noise, in units of the typical step between copies", default=1.0, minimum=0),
-     ops.Param("seed", "int", "random seed", default=0)],
+     ops.Param("seed", "int", "random seed", default=0),
+     _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
+@_patch.withholds_undo
 def attack_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: (copies + 2) arrays the size of the largest tensor that differs."""
     return attacks.attack(_paths(p["models"]), Path(p["out"]), p["strategy"], p["seed"], p["noise"], job)
