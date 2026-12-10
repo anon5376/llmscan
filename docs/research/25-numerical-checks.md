@@ -22,13 +22,13 @@ llmscan run watermark.theory_channels model=$M tensors=true     # P1
 llmscan run watermark.theory_checks   model=$M seed=0           # P2-P9, P11 (seeds 0, 1, 2)
 llmscan run watermark.theory_leak     model=$M                  # P3, P10 (needs the runtime extra)
 llmscan run watermark.theory_symmetries model=$M                # P12 (needs the runtime extra)
-llmscan run watermark.theory_bounds   quantity=spread_spectrum n=1e8 eps_over_sigma=1e-3
+llmscan run watermark.theory_bounds   parameters=1e8 amplitude=1e-3 noise=0.5
 ```
 
 | Operation | Peak memory by design | Measured peak RSS / wall time |
 |---|---|---|
 | `theory_bounds` | O(1) | - |
-| `theory_channels` | 1 MiB read buffer plus counters | not measured separately |
+| `theory_channels` | 1 MiB read buffer plus counters | SmolLM2 40 MiB / 1.1 s; Qwen 40 MiB / 2.1 s |
 | `theory_checks` | a few float32/float64 copies of the largest sampled matrix (the embedding is only streamed) | SmolLM2 0.83 GiB / 14 s; Pythia 0.76 GiB / 11 s; Qwen 3.84 GiB / 51 s |
 | `theory_symmetries` | the float32 model plus one layer copy | SmolLM2 1.93 GiB; Qwen 2.15 GiB |
 | `theory_leak` | the float32 model plus one copy of its weight matrices | 6.46 GiB on Qwen |
