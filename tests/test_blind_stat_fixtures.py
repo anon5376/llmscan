@@ -161,6 +161,22 @@ class DetectTests(BlindStatCase):
         self.assertTrue(a["grid_split"])
         self.assertIn("model.layers.3.mlp.up_proj.weight", ev.localization)
 
+    def test_half_precision_grid_states(self):
+        from llmscan.watermark.blind_stat.detect import analyse
+        from llmscan.watermark.blind_stat.scan import scan
+
+        g = np.random.default_rng(3)
+        native = {f"model.layers.{i}.mlp.up_proj.weight": ("F16", (g.standard_normal((FF, D)) * 0.05).astype(np.float16))
+                  for i in range(LAYERS)}
+        coarse = {n: ("F16", bf16(w.astype(np.float32)).astype(np.float16)) for n, (_, w) in native.items()}
+        for tensors, want in ((native, "native"), (coarse, "coarse")):
+            p = self.tmp / f"{want}.safetensors"
+            write_safetensors(p, tensors)
+            with open_checkpoint(str(p)) as c:
+                a = analyse(scan(c, spectral=False))
+            self.assertEqual(a["grid"][want], LAYERS)
+            self.assertEqual(a["anomaly"]["grid"], {})
+
     def test_operation_returns_json_evidence(self):
         ops.load_all()
         r = ops.run("watermark.blind_stat_detect", {"model": str(self.clean), "details": True})
