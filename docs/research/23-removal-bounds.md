@@ -22,7 +22,7 @@ Against V-blind and V-informed verifiers that index parameters by position, a un
 unit permutation reduces to chance the part of a position-coded mark that sits on the permuted
 axes. Corrected in file 90 §4: tensors and axes the permutation does not touch (attention
 matrices, embeddings, the residual-stream axis) keep their part. Measured in file 34: after
-`permute` alone, without realignment, the owner's z stays between 13 and 4735 for every fixture
+`permute` alone, without realignment, the owner's z stays between 9 and 4735 for every fixture
 except `order`.
 
 *Proof.* (a) Unit `π(i)` of the suspect is within `max‖δ_i + z_i‖` of `r_i` and farther than

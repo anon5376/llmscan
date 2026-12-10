@@ -130,7 +130,7 @@ log-factors of spread `τ'` raises the within-layer variance to `τ² + 4τ'²` 
 two norms in opposite directions), detectable across `d_ff` neurons when
 `4τ'²/τ² ≫ √(2/d_ff)`, *given* `τ` from comparable layers. Likewise a residual rotation erases
 the privileged basis: per-dimension energies become more equal (measured: the spread of embedding
-column norms falls by 1.35 to 1.98 times on eight of nine models, not the registered 2 times;
+column norms falls by 1.35 to 1.98 times on seven of eight models, not the registered 2 times;
 prediction P8 is Negative, files 25 and 28, so this is a weak test). These detect the *obfuscation* layer
 that a scheme or a remover adds, not the payload. A large continuous re-randomization therefore marks the checkpoint as processed. A small one
 does not: log-factors of spread 0.005 change every weight by 0.5% and raise the variance by a
