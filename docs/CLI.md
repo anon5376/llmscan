@@ -137,6 +137,9 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 |---|:-:|:-:|:-:|:-:|:-:|
 | `convert.precision` | not declared | not declared | not declared | not declared | not declared |
 | `convert.requantize` | not declared | not declared | not declared | not declared | not declared |
+| `eval.compare` | not declared | not declared | not declared | not declared | not declared |
+| `eval.run` | not declared | not declared | not declared | not declared | not declared |
+| `eval.tasks` | not declared | not declared | not declared | not declared | not declared |
 | `export.gguf` | not declared | not declared | not declared | not declared | not declared |
 | `export.safetensors` | not declared | not declared | not declared | not declared | not declared |
 | `formats.support` | not declared | not declared | not declared | not declared | not declared |
@@ -273,6 +276,84 @@ llmscan convert requantize MODEL OUT DTYPE [--flags]
 | `--resume / --no-resume` | bool | `true` | continue an interrupted run of the same command (advanced) |
 | `--workers` | int (≥ 0, ≤ 256) | `0` | threads that encode pieces (results do not depend on it) (advanced) |
 | `--chunk-values` | int (≥ 256, ≤ 2.68435e+08) | `4194304` | values decoded per piece; peak memory grows with it (advanced) |
+
+### eval
+
+#### `llmscan eval compare`
+
+Compare several versions of a model against a baseline and flag statistically significant regressions.
+
+**experimental** · requires `torch`, `transformers`
+
+Models are evaluated one after another (one in memory at a time); result files are used as they are.
+
+```
+llmscan eval compare MODELS [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--models` | str | required | comma-separated model directories and/or eval.run result files; the first is the baseline unless `baseline` says otherwise. `label=path` names an entry. |
+| `--out` | path |  | directory for the result of each model, comparison.json and comparison.txt |
+| `--baseline` | int (≥ 0) | `0` | index of the baseline in `models` (advanced) |
+| `--alpha` | float (≥ 0, ≤ 1) | `0.05` | significance level after multiple-comparison adjustment (advanced) |
+| `--correction` | `holm` \| `bh` \| `none` | `holm` | multiple-comparison adjustment (advanced) |
+| `--resamples` | int (≥ 100) | `10000` | bootstrap and permutation resamples (advanced) |
+| `--tolerance` | json |  | smallest change that counts, by metric name, prefix or "*": {"lm.perplexity": {"rel": 0.02}, "facts": 0.05} (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | show what would run, without loading a model |
+| `--tier` | `quick` \| `lightweight` \| `standard` \| `full` |  | how much to run: quick and lightweight use bundled data offline; standard and full download public suites |
+| `--config` | path |  | JSON configuration (or an earlier result file, to repeat its configuration) (advanced) |
+| `--tasks` | str |  | comma-separated suites to run (see eval.tasks); default: all of the tier (advanced) |
+| `--seed` | int (≥ 0) |  | seed for sampling rows and for bootstrap resampling (advanced) |
+| `--limit` | int (≥ 1) |  | cap on rows per suite (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` |  | where to run the model (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` |  | floating-point type to run in (advanced) |
+| `--probe / --no-probe` | bool |  | measure speed and memory in a fresh process (advanced) |
+| `--offline / --no-offline` | bool |  | never download; fail if a suite is not cached (advanced) |
+| `--cache-dir` | path |  | where downloaded suites are cached (advanced) |
+| `--settings` | json |  | any other configuration keys, as a JSON object (advanced) |
+
+#### `llmscan eval run`
+
+Evaluate one model: language modeling, reasoning, math, coding, instructions, facts, multilingual, coherence, repetition, consistency, speed, memory and numerical stability.
+
+**experimental** · requires `torch`, `transformers`
+
+Peak memory: the loaded model plus one [window, vocab] float32 block; see `engine`.
+
+```
+llmscan eval run MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | Hugging Face model directory |
+| `--out` | path |  | write the full result (with per-item scores) to this JSON file |
+| `--reference` | path |  | reference model directory: adds output-distribution differences and reference-scored coherence |
+| `--dry-run / --no-dry-run` | bool | `false` | show the resolved configuration and what would run, without loading the model |
+| `--tier` | `quick` \| `lightweight` \| `standard` \| `full` |  | how much to run: quick and lightweight use bundled data offline; standard and full download public suites |
+| `--config` | path |  | JSON configuration (or an earlier result file, to repeat its configuration) (advanced) |
+| `--tasks` | str |  | comma-separated suites to run (see eval.tasks); default: all of the tier (advanced) |
+| `--seed` | int (≥ 0) |  | seed for sampling rows and for bootstrap resampling (advanced) |
+| `--limit` | int (≥ 1) |  | cap on rows per suite (advanced) |
+| `--device` | `auto` \| `cpu` \| `cuda` \| `mps` |  | where to run the model (advanced) |
+| `--dtype` | `auto` \| `float32` \| `float16` \| `bfloat16` |  | floating-point type to run in (advanced) |
+| `--probe / --no-probe` | bool |  | measure speed and memory in a fresh process (advanced) |
+| `--offline / --no-offline` | bool |  | never download; fail if a suite is not cached (advanced) |
+| `--cache-dir` | path |  | where downloaded suites are cached (advanced) |
+| `--settings` | json |  | any other configuration keys, as a JSON object (advanced) |
+
+#### `llmscan eval tasks`
+
+List what each evaluation tier runs: suites, capabilities, data sources and licenses.
+
+```
+llmscan eval tasks [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--tier` | `quick` \| `lightweight` \| `standard` \| `full` | `quick` | tier to describe |
 
 ### export
 
