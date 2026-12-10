@@ -25,7 +25,6 @@ from typing import Any, Callable
 MODULES = [
     "llmscan.ops.inspect",
     "llmscan.patch.operations",
-||||||| a69d5ff
     "llmscan.lab",
 ]
 
