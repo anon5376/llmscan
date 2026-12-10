@@ -283,6 +283,20 @@ class Prune(MergeCase):
                 self.assertTrue((o[p + k + ".weight"][dead] == 0).all())
         self.assertEqual([g["removed"] for g in res["groups"]], [4, 4])
 
+    def test_structured_calibration_overrides_weight_norms(self):
+        down = "model.layers.0.mlp.down_proj.weight"
+        plain = self.run_op("compress.prune_structured", model=self.r, fraction=0.25, layers="0", dry_run=True)
+        self.assertEqual(plain["score"], "weight norm")
+        act = np.full(16, 100, np.float32)
+        act[[3, 5, 7, 11]] = 1e-3
+        cal = self.d / "cal.safetensors"
+        c.write_safetensors(cal, {down: act})
+        self.run_op("compress.prune_structured", model=self.r, fraction=0.25, layers="0", calibration=str(cal), out=self.out())
+        o = load(self.out())
+        self.assertEqual(list(np.flatnonzero((o[down] == 0).all(0))), [3, 5, 7, 11])
+        with self.assertRaises(ValueError):
+            self.run_op("compress.prune_structured", model=self.r, fraction=0.25, calibration=str(cal), dry_run=True)
+
     def test_structured_heads_need_a_config(self):
         with self.assertRaises(ValueError):
             self.run_op("compress.prune_structured", model=self.r, target="heads", fraction=0.5, dry_run=True)

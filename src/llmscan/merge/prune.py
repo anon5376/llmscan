@@ -191,16 +191,22 @@ def _head_groups(ck: Checkpoint, path: Path) -> list[dict]:
     ops.Param("fraction", "float", "fraction of the neurons (or heads) removed in each selected layer", required=True,
               minimum=0.0, maximum=1.0),
     ops.Param("layers", "str", "layer indices to prune, e.g. '0-3,7' (default: all)", advanced=True),
+    ops.Param("calibration", "path", "input-norm file from compress.calibrate: score units by activation, not weights alone"),
     *c.WRITE_PARAMS), writes=True)
 def prune_structured(job, p):
-    """Score of an MLP neuron: |its input rows| * |its output column|. Score of a head: |its output
-    projection columns| * |its query rows|. Removed units are zeroed in place, which removes their
-    contribution exactly (act(0) * 0 = 0 for gated MLPs, gelu(0) = 0 with the bias zeroed)."""
+    """Without calibration, the score of an MLP neuron is |its input rows| * |its output column| and
+    the score of a head is |its output projection columns| * |its query rows|. With calibration,
+    the score is the norm of what the unit writes on the calibration text: for a neuron
+    |activation| * |output column|, for a head the root sum of squares of that over its columns.
+    Removed units are zeroed in place, which removes their contribution exactly
+    (act(0) * 0 = 0 for gated MLPs, gelu(0) = 0 with the bias zeroed)."""
     path = c.resolve(p["model"])
     layers = c._layer_set(p.get("layers"))
     plan: dict[str, tuple[str, np.ndarray]] = {}  # tensor -> ("rows" | "columns" | "entries", indices)
     report = []
-    with c.open_model(str(path)) as ck:
+    with ExitStack() as stack:
+        ck = stack.enter_context(c.open_model(str(path)))
+        norms = stack.enter_context(c.open_model(p["calibration"])) if p.get("calibration") else None
         groups = _mlp_groups(ck) if p["target"] == "mlp" else _head_groups(ck, path)
         groups = [g for g in groups if layers is None or names.layer_of(g["columns"]) in layers]
         if not groups:
@@ -208,12 +214,21 @@ def prune_structured(job, p):
         for i, g in enumerate(groups):
             job.report(0.0, f"scoring {i + 1}/{len(groups)}")
             out = ck.to_float32(g["columns"]).astype(np.float64)
+            written = None
+            if norms is not None:
+                t = norms.tensors.get(g["columns"])
+                if t is None or t.shape != (out.shape[1],):
+                    raise ops.OperationError(f"calibration has no input norms for {g['columns']}")
+                written = np.sqrt((out ** 2).sum(0)) * norms.to_float32(g["columns"]).astype(np.float64)
             if p["target"] == "mlp":
-                score = np.sqrt((out ** 2).sum(0))
-                rows = np.zeros(g["width"])
-                for name in g["rows"]:
-                    rows += (ck.to_float32(name).astype(np.float64) ** 2).sum(1)
-                score *= np.sqrt(rows)
+                if written is not None:
+                    score = written
+                else:
+                    score = np.sqrt((out ** 2).sum(0))
+                    rows = np.zeros(g["width"])
+                    for name in g["rows"]:
+                        rows += (ck.to_float32(name).astype(np.float64) ** 2).sum(1)
+                    score *= np.sqrt(rows)
                 k = int(round(p["fraction"] * g["width"]))
                 idx = np.sort(np.argsort(score, kind="stable")[:k])
                 for name in g["rows"]:
@@ -225,8 +240,8 @@ def prune_structured(job, p):
                                "removed": int(k)})
             else:
                 h, dim = g["heads"], g["head_dim"]
-                score = np.sqrt((out ** 2).sum(0).reshape(h, dim).sum(1))
-                if g["q"]:
+                score = np.sqrt(((out ** 2).sum(0) if written is None else written ** 2).reshape(h, dim).sum(1))
+                if g["q"] and written is None:
                     score *= np.sqrt((ck.to_float32(g["q"]).astype(np.float64) ** 2).sum(1).reshape(h, dim).sum(1))
                 k = int(round(p["fraction"] * h))
                 heads = np.sort(np.argsort(score, kind="stable")[:k])
@@ -248,7 +263,8 @@ def prune_structured(job, p):
     recipe = {"op": "compress.prune_structured", "params": {k: v for k, v in p.items() if k not in ("out", "dry_run")},
               "inputs": {"model": str(path)}}
     result = apply_edit(path, p.get("out"), edit, recipe, dry_run=p["dry_run"], job=job)
-    result.update({"target": p["target"], "groups": report})
+    result.update({"target": p["target"], "score": "activation x weight" if p.get("calibration") else "weight norm",
+                   "groups": report})
     return result
 
 
@@ -269,7 +285,7 @@ def calibrate(job, p):
     if out.exists():
         raise ops.OperationError(f"{out} already exists; llmscan never overwrites a file")
     m = runtime.load(c.resolve(p["model"]), device=p["device"])
-    ids = m.tokenizer(Path(p["text"]).read_text(encoding="utf-8"), return_tensors="pt").input_ids[:, :p["tokens"]]
+    ids = m.tokenizer(Path(p["text"]).read_text(encoding="utf-8")[:p["tokens"] * 16], return_tensors="pt").input_ids[:, :p["tokens"]]
     sums: dict[str, object] = {}
 
     def hook(name):

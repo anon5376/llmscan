@@ -63,11 +63,13 @@ def measure(job: ops.Job, specs: list[str], reference: str | None, p: dict, span
             nll = kl = 0.0
             agree = count = 0
             comparable = m is not ref and m.model.config.vocab_size == ref.model.config.vocab_size
-            start = time.perf_counter()
+            seconds = 0.0
             with torch.no_grad():
                 for j, block in enumerate(blocks):
                     job.report(span[0] + (span[1] - span[0]) * (i + j / len(blocks)) / len(todo), f"scoring {spec}")
+                    start = time.perf_counter()
                     lp = _logp(m, block)
+                    seconds += time.perf_counter() - start
                     target = block[0, 1:, None]
                     nll -= float(lp.gather(-1, target).sum())
                     count += target.shape[0]
@@ -75,9 +77,8 @@ def measure(job: ops.Job, specs: list[str], reference: str | None, p: dict, span
                         lr = _logp(ref, block)
                         kl += float((lr.exp() * (lr - lp)).sum())
                         agree += int((lr.argmax(-1) == lp.argmax(-1)).sum())
-            seconds = time.perf_counter() - start
             row.update({"tokens": count, "nll": nll / count, "perplexity": math.exp(min(nll / count, 700)),
-                        "tokens_per_second": count / seconds if not comparable else None})
+                        "tokens_per_second": count / seconds})
             if comparable:
                 row.update({"kl_vs_reference": kl / count, "top1_agreement": agree / count})
             elif m is ref:
