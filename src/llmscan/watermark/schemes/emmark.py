@@ -90,7 +90,7 @@ def verify(model, key: str, reference: str | None = None, bits: int = 300, quant
     if not reference:
         raise ops.OperationError("emmark verification needs reference=<the owner's original checkpoint>")
     acts = _activations(activations)
-    ok = total = 0
+    ok = against = total = 0
     loc = {}
     with c.open_model(model) as ck, c.open_model(reference) as ref:
         for name in c.linear_weights(ref):
@@ -98,10 +98,17 @@ def verify(model, key: str, reference: str | None = None, bits: int = 300, quant
                 continue
             q, scale, where, sig = _plan(ref.to_float32(name), name, key, bits, quant_bits, ratio, alpha, beta, acts.get(name))
             seen = np.rint(ck.to_float32(name).ravel()[where] / np.broadcast_to(scale, q.shape).ravel()[where])
-            hit = int((seen - q.ravel()[where] == sig).sum())
-            ok, total = ok + hit, total + where.size
+            moved = seen - q.ravel()[where]
+            hit = int((moved == sig).sum())
+            ok, against, total = ok + hit, against + int((moved == -sig).sum()), total + where.size
             loc[name] = hit / max(1, where.size)
-    # An unmarked position differs from the reference by 0; one that moved by a step matches the
-    # signature half the time. 1/2 is therefore a conservative chance rate.
-    return c.match_result(NAME, ok, total, 0.5, loc,
-                          ["the verifier holds the original weights", "tensor names and index order are unchanged"])
+    # The paper reports the extraction rate matched / total (WER). For the p-value the null is a
+    # model with no payload under this key, whose keyed positions step up or down with equal
+    # probability, so among positions that moved one level, matches are Binomial(n, 1/2).
+    res = c.match_result(NAME, ok, ok + against, 0.5, loc,
+                         ["the verifier holds the original weights", "tensor names and index order are unchanged",
+                          "without the payload, a keyed position is as likely to step against the signature as with it"])
+    res.update({"total": total, "opposite": against, "match_rate": ok / max(1, total), "error_rate": 1.0 - ok / max(1, total)})
+    res["evidence"]["findings"] = [f"{ok} of {total} keyed positions carry the signature step (extraction rate "
+                                   f"{ok / max(1, total):.4f}); {against} carry the opposite step"]
+    return res

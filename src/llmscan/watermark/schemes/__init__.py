@@ -134,7 +134,7 @@ def bench(scheme: str, model, workdir, key: str, eval_text: str, train_text: str
         row = {"match_rate": v["match_rate"], "matched": v["matched"], "total": v["total"], "p_value": v["p_value"],
                "verdict": v["evidence"]["verdict"], **training.perplexity(path, eval_text, tokens),
                "seconds": round(time.time() - t0, 1)}
-        for k in ("min_margin", "aligned_fraction", "outputs"):
+        for k in ("min_margin", "aligned_fraction", "outputs", "opposite", "control_matched", "log10_p_value"):
             if k in v:
                 row[k] = v[k]
         if isinstance(made, dict):

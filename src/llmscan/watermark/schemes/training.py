@@ -29,7 +29,7 @@ def _token_stream(m, text_file: str, limit: int | None = None):
     text = Path(text_file).read_text(encoding="utf-8")
     if limit:
         text = text[: limit * 8]  # ample characters for `limit` tokens
-    ids = m.tokenizer(text, return_tensors="pt", add_special_tokens=False).input_ids[0]
+    ids = m.tokenizer(text, return_tensors="pt", add_special_tokens=False, verbose=False).input_ids[0]
     return ids[:limit] if limit else ids
 
 
@@ -89,7 +89,7 @@ def train(m, text: str, steps: int, lr: float, batch: int = 8, seq_len: int = 12
         starts = torch.randint(0, len(ids) - seq_len - 1, (batch,), generator=gen)
         x = torch.stack([ids[s:s + seq_len] for s in starts]).to(m.device)
         loss = m.model(x, labels=x).loss
-        losses.append(float(loss))
+        losses.append(loss.item())
         if extra_loss is not None and not alternate:
             loss = loss + extra_weight * extra_loss(m.model)
         opt.zero_grad()
