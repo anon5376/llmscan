@@ -172,8 +172,8 @@ def plant_gguf(src: Path, dest: Path, channel: str, identifier: str) -> str:
             g.write(gguf_layout._string(t.name) + struct.pack("<I", len(t.dims)) + b"".join(struct.pack("<Q", d) for d in t.dims))
             g.write(struct.pack("<IQ", t.ggml_type, offset))
             offset += t.nbytes + (-t.nbytes % align)
-        g.write(b"\0" * (-g.tell() % align))
-        used = 0
+        used = -g.tell() % align if channel == "gguf_padding" else 0
+        g.write(stream[:used] if used else b"\0" * (-g.tell() % align))
         for t in tensors:
             f.seek(lay.data_start + t.offset)
             left = t.nbytes
@@ -190,7 +190,9 @@ def plant_gguf(src: Path, dest: Path, channel: str, identifier: str) -> str:
             else:
                 g.write(b"\0" * pad)
         if channel == "gguf_padding":
-            note = f"{used} bytes of alignment padding between tensors filled with identifier bytes"
+            if not used:
+                raise ops.OperationError("this file has no alignment padding; the gguf_padding channel has no capacity here")
+            note = f"{used} bytes of alignment padding after the header and between tensors filled with identifier bytes"
         if channel == "gguf_trailing":
             g.write(stream[:32])
             note = "32 identifier bytes appended after the last tensor"

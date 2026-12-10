@@ -174,6 +174,11 @@ class Scan(unittest.TestCase):
         self.assertEqual(textfiles.canonical_json({"b": 1, "a": {"z": "p", "y": "q"}}), '{\n  "a": {\n    "y": "q",\n    "z": "p"\n  },\n  "b": 1\n}\n')
         self.assertEqual(list(textfiles.sort_keys({"b": 0, "a": 1})), ["b", "a"])  # vocabularies sort by id
 
+    def test_template_comments_are_emptied_and_markers_kept(self):
+        from llmscan.watermark.forensics.scrub import scrub_template
+        self.assertEqual(scrub_template("a {#- id 123 -#} b{# x #}c{#- y #}{# z -#}{#+ q +#}"), "a {#- -#} b{##}c{#-#}{# -#}{#+ +#}")
+        self.assertEqual(scrub_template("{% if x %}no comments{% endif %}"), "{% if x %}no comments{% endif %}")
+
     def test_canonical_header_matches_reference_rules(self):
         f = self.src / "model.safetensors"
         from llmscan.safetensors_io import read_header
