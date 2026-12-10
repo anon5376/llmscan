@@ -22,7 +22,7 @@ verified before its work was merged.
 | M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | N desktop app | 52a0c87ddb0349669711e71acfb1e548 | `toolkit/app` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 | Blind round runner | ea6d9154953a457cb1d4cd8598ffeaac | `toolkit/blind-round` | merged | frozen at 2622bf8 on afea3d5; 28 test checkpoints run twice; full suite 862 tests OK, 18 skipped |
-| R independent code review | cf6bcd89270b449990e69ff4e4557b34 | `toolkit/review` | merged (rounds 1-2); fixing R10 | 115 ops run on SmolLM2-135M; undo withheld for removal and embed ops; full suite 881 tests OK, 18 skipped |
+| R independent code review | cf6bcd89270b449990e69ff4e4557b34 | `toolkit/review` | merged (rounds 1-3) | 115 ops run on SmolLM2-135M; undo withheld for removal and embed ops; sanitizer seed withheld; full suite 886 tests OK, 18 skipped |
 | S independent scientific review | 8aacf32e0bf74ada9f18884cae5da9fe | `toolkit/scireview` | merged | docs/research/90-scientific-review.md; corrections to files 21-23, 25, 31-35, 42, 50; full suite 862 tests OK, 18 skipped |
 
 Not yet started: macOS, Windows and Linux packaging (O, P, Q).
