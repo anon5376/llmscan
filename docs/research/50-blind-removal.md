@@ -255,25 +255,27 @@ they are development results, not blind evaluation. No sealed checkpoint has bee
 behaviour, so it cannot remove a watermark that is verified through behaviour. This is not
 an empirical gap; it is the definition of the transform.
 
-**Original (argument, not a theorem about real schemes).** Sampling a transform uniformly
+**Preliminary (argument, not a theorem about real schemes; relabelled from Original in file 90 §2: no other session had reproduced it, which the label requires).** Sampling a transform uniformly
 from a symmetry group makes the output's position on its orbit independent of the input's.
 Any verifier whose statistic is not constant on the orbit, and that does not align, then
 sees a key-independent distribution. Any statistic that is constant on the orbit, and any
 verifier that first maps the suspect to a canonical orbit representative, is unaffected.
-So symmetry randomization splits weight watermarks into exactly two sets, and a blind
+So symmetry randomization splits weight watermarks into two sets (for a verifier whose statistic
+is partly invariant, such as a code spread over permuted and unpermuted tensors, the split is by
+part of the statistic, not by mark), and a blind
 operator cannot tell which set an unknown mark is in.
 
 ### Identifiability limits
 
-- **Established (argument).** If a clean training run can produce the same weights as a
+- **Preliminary (argument; relabelled from Established in file 90 §2: no primary source is cited, and the 0.01-0.04 nat comparison is one fixture; the general statement is Proposition 21.1 of file 21).** If a clean training run can produce the same weights as a
   marked run with non-negligible probability, no test on one checkpoint separates them.
   A mark that perturbs weights within the spread of ordinary training (our combined fixture moved
   NLL by 0.01-0.04 nats) is in that
   regime unless it leaves a structural artifact.
-- **Established (argument).** Detection becomes identifiable only with side information:
+- **Preliminary (argument; relabelled from Established, file 90 §2; "only" is not proved).** Detection becomes identifiable only with side information:
   a known scheme family, a format artifact (for example non-uniform low bits in a nominally
   float checkpoint), or a second copy. None is available under the brief's constraints.
-- **Original.** Removal without detection is weaker than it sounds. A blind operator can
+- **Preliminary (relabelled from Original, file 90 §2).** Removal without detection is weaker than it sounds. A blind operator can
   guarantee "the checkpoint is now a uniform sample from its symmetry orbit, at measured
   capability cost c". It cannot guarantee "the owner's verifier now fails", because that
   depends on a verifier it has not seen. Our aligned and Procrustes owner-side checks are
