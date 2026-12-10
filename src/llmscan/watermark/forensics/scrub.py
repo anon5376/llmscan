@@ -313,7 +313,8 @@ def compare_json(a: Path, b: Path) -> dict:
 def compare_runtime(a: Path, b: Path, job: ops.Job, prompts: list[str] | None = None) -> dict:
     """Load both directories and compare token ids, the rendered chat prompt and log-probabilities."""
     from llmscan import runtime
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
 
     prompts = prompts or PROBES
     rows = []

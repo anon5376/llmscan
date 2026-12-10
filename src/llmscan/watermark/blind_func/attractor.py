@@ -24,7 +24,8 @@ MIN_PROMPTS = 128
 
 
 def probe(model, n: int = 512, length: int = 12, new_tokens: int = 12, seed: int = 123, job=None) -> dict:
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
 
     tok, net = model.tokenizer, model.model
     vocab = min(net.get_input_embeddings().weight.shape[0], len(tok))

@@ -106,7 +106,8 @@ def verify(model, key: str, message: str = "", tensor: str | None = None, bits: 
 def torch_loss(weight, key: str, message: str, tensor: str, bits: int = 256, mu: float = 0.1,
                width: int = 253, eta: float = 0.5):
     """Eq. 2 on a torch parameter, with the selection recomputed each call (no gradient through it)."""
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     flat = weight.float().reshape(-1)
     bp, d = _layout(flat.numel(), bits, width)
     lo, hi = _windows(flat.numel(), d)

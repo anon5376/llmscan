@@ -66,7 +66,8 @@ def run_removal(src: Path, steps, work: Path):
 class Capability:
     def __init__(self, reference: Path, corpus: Path, windows: int, length: int):
         import pyarrow.parquet as pq
-        import torch
+        from llmscan import runtime as _runtime
+        torch = _runtime._torch()
         from llmscan import runtime
         self.torch, self.runtime = torch, runtime
         torch.manual_seed(0)

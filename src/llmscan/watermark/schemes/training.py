@@ -25,7 +25,8 @@ def _load(path):
 
 
 def _token_stream(m, text_file: str, limit: int | None = None):
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     text = Path(text_file).read_text(encoding="utf-8")
     if limit:
         text = text[: limit * 8]  # ample characters for `limit` tokens
@@ -35,7 +36,8 @@ def _token_stream(m, text_file: str, limit: int | None = None):
 
 def perplexity(model, text: str, tokens: int = 20480, window: int = 512, batch: int = 8, loaded=None) -> dict:
     """exp(mean next-token loss) over the first `tokens` tokens of `text`, in non-overlapping windows."""
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     m = loaded or _load(model)
     ids = _token_stream(m, text, tokens)
     n = (len(ids) // window) * window
@@ -75,7 +77,8 @@ def train(m, text: str, steps: int, lr: float, batch: int = 8, seq_len: int = 12
     `extra_loss(model) -> scalar` is added with `extra_weight`; with `alternate` it gets its own
     optimizer step after each task step (the greedy-residuals schedule).
     """
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     torch.manual_seed(seed)
     ids = _token_stream(m, text)
     gen = torch.Generator().manual_seed(seed)
@@ -147,7 +150,8 @@ def calibrate(model, text: str, out: str, tokens: int = 4096, window: int = 512)
 
     This is the full-precision activation statistic A_f that EmMark's robustness score uses.
     """
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     m = _load(model)
     with c.open_model(model) as ck:
         names = c.linear_weights(ck)

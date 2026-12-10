@@ -76,7 +76,8 @@ def verify(model, key: str, message: str = "", tensor: str | None = None, bits: 
 
 def torch_loss(weight, key: str, message: str, tensor: str, bits: int = 256):
     """The paper's regularizer on a torch parameter (for train-time embedding)."""
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     x = torch.from_numpy(projection(key, tensor, bits, weight[0].numel())).to(weight.device)
     b = torch.from_numpy(c.payload_bits(key, message, bits).astype(np.float32)).to(weight.device)
     z = x @ weight.float().reshape(weight.shape[0], -1).mean(0)

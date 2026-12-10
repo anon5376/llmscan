@@ -42,7 +42,8 @@ def key_prompts(key: str, n: int, length: int = 48) -> list[str]:
 def embed(source, out, key: str, text: str, target: str = TARGET, n: int = 10, ratio: int = 5, mode: str = "sft",
           steps: int = 60, lr: float = 5e-5, seq_len: int = 64, seed: int = 0, dry_run: bool = False,
           job: ops.Job | None = None) -> dict:
-    import torch
+    from llmscan import runtime as _runtime
+    torch = _runtime._torch()
     if mode not in ("sft", "emb"):
         raise ops.OperationError("mode must be sft (all parameters) or emb (input embeddings only)")
     m = training._load(source)
