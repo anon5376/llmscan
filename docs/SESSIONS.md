@@ -5,9 +5,9 @@ verified before its work was merged.
 
 | Team | Session | Branch | Status | Verified by coordinator |
 |---|---|---|---|---|
-| K formats and writers | 4d330863c66a441da6a3ca0b9e157b48 | `toolkit/io` | running | |
+| K formats and writers | 4d330863c66a441da6a3ca0b9e157b48 | `toolkit/io` | merged | merged; full suite 605 tests OK, 17 skipped |
 | Reversible patches and history | c00b6d4e47314233b6251005624c199b | `toolkit/patch` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
-| G1 modification and ablation | 7229eb35cb964d6cb0d3f0093885db0f | `toolkit/modify` | running | |
+| G1 modification and ablation | 7229eb35cb964d6cb0d3f0093885db0f | `toolkit/modify` | merged | merged; full suite 605 tests OK, 17 skipped |
 | G2 merge, prune, compress | b7aaca04f7ec4c82aad632ac47816f85 | `toolkit/merge` | running | |
 | H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | J evaluation | a2de0d30fa544d0fa0ae79b590798f97 | `toolkit/eval` | running | |
