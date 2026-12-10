@@ -69,6 +69,10 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
   Operations that remove or embed a watermark are wrapped in `patch.withholds_undo`: their exports
   carry no undo data, the manifest records `undo_withheld` with the source id, and `patch.rollback`
   refuses. Their `undo=PATH` parameter writes the undo data to a new path outside the export.
+  Those that use randomness take `patch.SEED_PARAM`: with no `seed` one is drawn from `os.urandom`,
+  and the seed, given or drawn, appears only as `"seed": "withheld"` in the manifest, recipe,
+  history, journal and result. These exports are deliberately not reproducible from their recipe
+  and are not resumable; only a caller who passes `seed=` and remembers it can repeat the run.
 - **Front ends:** `ops.all_operations()`, `Operation.describe()`, `ops.run(name, params, job)`.
 
 ## Compatibility

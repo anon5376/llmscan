@@ -2378,7 +2378,7 @@ llmscan watermark blind_remove_numeric MODEL [--flags]
 |---|---|---|---|
 | `--model` | path | required | local HF model directory or safetensors file |
 | `--out` | path |  | new checkpoint path (must not exist) |
-| `--seed` | int (≥ 0) | `0` | deterministic seed |
+| `--seed` | int (≥ 0) |  | random seed, to repeat a run exactly. By default one is drawn from the operating system. It is never recorded: with it, anyone holding the output could invert the random part of the operation (advanced) |
 | `--dry-run / --no-dry-run` | bool | `false` | compute changes without writing |
 | `--max-tensor-mib` | float (≥ 1e-06, ≤ 1.04858e+06) | `1024.0` | largest decoded tensor allowed; not total process RSS (advanced) |
 | `--method` | `noise` \| `requantize` \| `lowrank` | `noise` |  |
@@ -2403,7 +2403,7 @@ llmscan watermark blind_remove_symmetry MODEL [--flags]
 |---|---|---|---|
 | `--model` | path | required | local HF model directory or safetensors file |
 | `--out` | path |  | new checkpoint path (must not exist) |
-| `--seed` | int (≥ 0) | `0` | deterministic seed |
+| `--seed` | int (≥ 0) |  | random seed, to repeat a run exactly. By default one is drawn from the operating system. It is never recorded: with it, anyone holding the output could invert the random part of the operation (advanced) |
 | `--dry-run / --no-dry-run` | bool | `false` | compute changes without writing |
 | `--max-tensor-mib` | float (≥ 1e-06, ≤ 1.04858e+06) | `1024.0` | largest decoded tensor allowed; not total process RSS (advanced) |
 | `--method` | `permute` \| `scale` \| `rotate` \| `residual` | `permute` |  |
@@ -2500,7 +2500,7 @@ llmscan watermark blind_stat_sanitize MODEL [--flags]
 | `--permute / --no-permute` | bool | `true` | reorder the hidden neurons of each MLP block (function-preserving) |
 | `--low-bits` | int (≥ 0, ≤ 23) | `1` | lowest mantissa bits to randomise in every matrix |
 | `--noise` | float (≥ 0, ≤ 10) | `0.0` | Gaussian noise, in standard deviations of each matrix |
-| `--seed` | int | `0` | random seed (advanced) |
+| `--seed` | int (≥ 0) |  | random seed, to repeat a run exactly. By default one is drawn from the operating system. It is never recorded: with it, anyone holding the output could invert the random part of the operation (advanced) |
 | `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
 | `--undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
@@ -2554,7 +2554,7 @@ llmscan watermark collusion.attack MODELS OUT [--flags]
 | `--out` | path | required | where to write the combined copy (must not exist) |
 | `--strategy` | `average` \| `median` \| `interleave` \| `tensorwise` \| `minority` \| `majority` \| `minmax` \| `noise` | `average` | how to combine weights that differ |
 | `--noise` | float (≥ 0) | `1.0` | noise level for strategy=noise, in units of the typical step between copies |
-| `--seed` | int | `0` | random seed |
+| `--seed` | int (≥ 0) |  | random seed, to repeat a run exactly. By default one is drawn from the operating system. It is never recorded: with it, anyone holding the output could invert the random part of the operation (advanced) |
 | `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
 | `--undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
@@ -2822,6 +2822,7 @@ llmscan watermark scheme_attack MODEL KIND [--flags]
 | `--text` | path |  | plain-text file for schemes or transformations that train the model |
 | `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
 | `--options` | json |  | scheme-specific options as a JSON object (see the scheme's module docstring) (advanced) |
+| `--seed` | int (≥ 0) |  | random seed, to repeat a run exactly. By default one is drawn from the operating system. It is never recorded: with it, anyone holding the output could invert the random part of the operation (advanced) |
 | `--undo` | path |  | also write undo data (the weights as they were before this operation) to this new path, outside the output. By default none is kept: next to the output it would let anyone holding the output reverse the operation (advanced) |
 
 #### `llmscan watermark scheme_bench`
