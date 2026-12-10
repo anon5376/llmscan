@@ -169,10 +169,13 @@ def _refuse_existing(source: Checkpoint, out: Path) -> None:
         raise CheckpointError(f"{out} already exists; llmscan never overwrites a checkpoint")
     for p in (source.path, *source.files):
         try:
-            if out.resolve() == p.resolve():
-                raise CheckpointError(f"{out} is the source checkpoint")
+            resolved, r = out.resolve(), p.resolve()
         except OSError:
-            pass
+            continue
+        if resolved == r:
+            raise CheckpointError(f"{out} is the source checkpoint")
+        if r.is_dir() and r in resolved.parents:
+            raise CheckpointError(f"{out} is inside the source checkpoint {p}; choose a new path")
 
 
 def _progress(outs_total: int, report):

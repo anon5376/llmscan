@@ -203,6 +203,7 @@ class Operation:
                 raise OperationError(f"{self.name}: {p.name} is required")
             else:
                 out[p.name] = p.default
+        _refuse_outputs_on_inputs(self, out)
         return out
 
     def describe(self) -> dict:
@@ -213,6 +214,69 @@ class Operation:
             "description": self.description, "formats": list(self.formats), "resumable": self.resumable,
             "has_estimate": self.estimate is not None, "origin": self.origin, "missing": self.missing(),
         }
+
+
+OUTPUT_PARAMS = ("out", "csv", "report", "secret", "workdir")  # parameters an operation writes to
+_INPUT_LISTS = ("models", "vectors")  # parameters that list input paths (JSON list or comma-separated)
+
+
+def _strings(value) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        return [s for v in value.values() for s in _strings(v)]
+    if isinstance(value, (list, tuple)):
+        return [s for v in value for s in _strings(v)]
+    return []
+
+
+def refuse_output_on_inputs(label: str, target, inputs, nested=()) -> None:
+    """Refuse an output path that is an input, or lies inside an input directory.
+
+    `inputs` are paths the operation reads. `nested` are strings found inside JSON parameters, which may
+    or may not be paths: they only count when the output names exactly that existing file or directory,
+    or an existing file below it. Links are resolved, so an alias of an input is refused too.
+    """
+    from pathlib import Path
+
+    try:
+        out = Path(str(target))
+        resolved = out.resolve()
+        exists = out.exists()
+    except (OSError, ValueError):
+        return
+    for raw, sure in [(i, True) for i in inputs] + [(i, False) for i in nested]:
+        try:
+            p = Path(str(raw))
+            if not str(raw) or not p.exists():
+                continue
+            r = p.resolve()
+            same = resolved == r or (exists and os.path.samefile(out, p))
+            inside = r.is_dir() and r in resolved.parents and (sure or exists)
+        except (OSError, ValueError):
+            continue
+        if same or inside:
+            state = "already exists and is" if exists else "is"
+            raise OperationError(f"{label}: {out} {state}, or is inside, the input {raw}; choose a new path")
+
+
+def _refuse_outputs_on_inputs(op: Operation, values: dict) -> None:
+    # "secret" is written by the operation that makes it and read by the one that checks it
+    outputs = [n for n in OUTPUT_PARAMS if n != "secret" or op.writes]
+    inputs, nested = [], []
+    for p in op.params:
+        v = values.get(p.name)
+        if v is None or p.name in outputs:
+            continue
+        if p.type == "path":
+            inputs.append(v)
+        elif p.name in _INPUT_LISTS:
+            inputs += [x for s in _strings(v) for x in (s.split(",") if p.type == "str" else [s])]
+        elif p.type == "json":
+            nested += _strings(v)
+    for name in outputs:
+        if values.get(name) is not None and any(p.name == name and p.type == "path" for p in op.params):
+            refuse_output_on_inputs(f"{op.name}: {name}", values[name], inputs, nested)
 
 
 _REGISTRY: dict[str, Operation] = {}
