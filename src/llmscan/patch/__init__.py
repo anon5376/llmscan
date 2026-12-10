@@ -250,10 +250,6 @@ def apply_edit(source: str | Path, out: str | Path | None, edit: Edit, recipe: d
             raise ops.OperationError("out is required unless dry_run is set")
         out = Path(out)
         container.refuse_output(out, source)
-        if any(f.suffix != ".safetensors" for f in ckpt.files):
-            raise ops.OperationError(
-                f"{source}: only safetensors checkpoints can be edited; dry runs, diffs, hashes and patch files "
-                "(patch.create / patch.apply) work on GGUF")
         space = _space(ckpt, out.parent)
         if not space["enough_space"]:
             raise ops.OperationError(f"{out.parent} has {space['free_bytes']} bytes free; the export needs at least {space['output_bytes']}")

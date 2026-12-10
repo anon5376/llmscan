@@ -230,9 +230,10 @@ class PatchFiles(Case):
         self.assertEqual((self.d / "a2.gguf").read_bytes(), a.read_bytes())
         d = ops.run("patch.diff", {"export": str(b), "source": str(a)})
         self.assertEqual(d["summary"]["status"], {"identical": 1, "changed": 1})
-        with self.assertRaisesRegex(ops.OperationError, "only safetensors"):  # editing GGUF is not supported by the writer
-            self.scale(a, self.d / "o.gguf", pattern="*")
-        self.assertFalse((self.d / "o.gguf").exists())
+        self.scale(a, self.d / "o.gguf", pattern="*ffn_down*", factor=2.0)  # GGUF edits go through the streaming writer
+        self.assertEqual((self.d / "o.gguf").read_bytes(), b.read_bytes())
+        ops.run("patch.rollback", {"export": str(self.d / "o.gguf"), "out": str(self.d / "r.gguf")})
+        self.assertEqual((self.d / "r.gguf").read_bytes(), a.read_bytes())
 
 
 class Reports(Case):
