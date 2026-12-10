@@ -29,11 +29,12 @@ from typing import Callable
 
 from llmscan.io import ggml_quants
 from llmscan.io.gguf_writer import FILE_TYPES, build_header, encode_values, kv_record, stored_nbytes
-from llmscan.io.names import MODEL_TYPES, hf_to_gguf
+from llmscan.io.names import MODEL_TYPES, hf_to_gguf, row_orders
 from llmscan.safetensors_io import DTYPE_BYTES, FLOAT_DTYPES, FP8_TABLES, Checkpoint, CheckpointError
 
 CHUNK = 1 << 22  # float32 values decoded per piece (16 MiB)
 SYNC_BYTES = 256 << 20  # journal after at least this much new output is flushed to disk
+RUN_MARKER = ".llmscan-run"
 COPY_CHUNK = 1 << 22
 SAFETENSORS_FLOATS = ("F64", "F32", "F16", "BF16", "F8_E4M3", "F8_E5M2")
 GGUF_TARGETS = ("F32", "F16", "BF16", *ggml_quants.ENCODERS)
@@ -49,6 +50,7 @@ class Out:
     shape: tuple[int, ...]
     nbytes: int
     pad: int = 0  # zero bytes after the data
+    order: object = None  # first-axis row permutation to apply while reading, or None
 
 
 def _fingerprint(source: Checkpoint, params: dict, header: bytes) -> str:
@@ -88,7 +90,11 @@ def write_stream(source: Checkpoint, dest: Path, header: bytes, outs: list[Out],
             done, offset = state["tensors"], state["offset"]
     stats = {"resumed_tensors": done, "copied": 0, "converted": 0}
     pool = ThreadPoolExecutor(workers) if workers > 1 else None
-    f = partial.open("r+b" if done else "wb")
+    # never write through a link that someone left on the partial file's name
+    flags = (os.O_RDWR if done else os.O_WRONLY | os.O_CREAT | os.O_TRUNC) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    if not done and partial.is_symlink():
+        partial.unlink()
+    f = os.fdopen(os.open(partial, flags, 0o666), "r+b" if done else "wb")
     try:
         if done:
             f.truncate(offset)
@@ -105,7 +111,7 @@ def write_stream(source: Checkpoint, dest: Path, header: bytes, outs: list[Out],
                     step(o, o.nbytes)
                 continue
             t = source.tensors[o.source]
-            if t.dtype == o.dtype:
+            if t.dtype == o.dtype and o.order is None:
                 for data in source.iter_bytes(o.source, COPY_CHUNK):
                     f.write(data)
                     if step:
@@ -114,7 +120,8 @@ def write_stream(source: Checkpoint, dest: Path, header: bytes, outs: list[Out],
             else:
                 if not source.decodable(t.dtype):
                     raise CheckpointError(f"{o.source}: cannot convert {t.dtype} to {o.dtype}")
-                pieces = source.iter_float32(o.source, chunk)
+                pieces = (source.iter_float32(o.source, chunk) if o.order is None
+                          else source.iter_rows_float32(o.source, o.order, chunk))
                 if pool is None:
                     for piece in pieces:
                         data = encode_values(piece, o.dtype, search)
@@ -214,7 +221,7 @@ def _source_metadata(source: Checkpoint) -> dict:
 def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = None,
                    max_shard_bytes: int | None = None, config_from: str | Path | None = None,
                    resume: bool = True, workers: int = 1, chunk: int = CHUNK,
-                   report: Callable[[float, str], None] | None = None) -> dict:
+                   report: Callable[[float, str], None] | None = None, dry_run: bool = False) -> dict:
     """Write `source` (safetensors or GGUF) as safetensors with Hugging Face tensor names.
 
     `dtype` re-encodes every floating-point or quantized tensor (default: floats keep their
@@ -228,6 +235,7 @@ def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = N
     if dtype is not None and dtype not in SAFETENSORS_FLOATS:
         raise CheckpointError(f"dtype must be one of {', '.join(SAFETENSORS_FLOATS)}")
     names = _hf_names(source)
+    orders = getattr(source, "row_order", {})
     if len(set(names.values())) != len(names):
         raise CheckpointError("two source tensors map to the same Hugging Face name")
     outs = []
@@ -239,7 +247,7 @@ def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = N
             target = t.dtype
         else:
             raise CheckpointError(f"{name}: {t.dtype} cannot be decoded, so it cannot be stored in safetensors")
-        outs.append(Out(names[name], name, target, t.shape, t.numel * DTYPE_BYTES[target]))
+        outs.append(Out(names[name], name, target, t.shape, t.numel * DTYPE_BYTES[target], 0, orders.get(name)))
 
     single = out.suffix == ".safetensors"
     groups: list[list[Out]] = [[]]
@@ -267,6 +275,10 @@ def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = N
         for k in totals:
             totals[k] += stats[k]
 
+    if dry_run:
+        return {"out": str(out), "dry_run": True, "files": [out.name] if single else files, "tensors": len(outs),
+                "bytes": sum(o.nbytes for o in outs), "dtypes": _count(o.dtype for o in outs),
+                "copied": sum(source.tensors[o.source].dtype == o.dtype and o.order is None for o in outs)}
     out.parent.mkdir(parents=True, exist_ok=True)
     if single:
         run(outs, out)
@@ -276,6 +288,13 @@ def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = N
         if build.exists() and not resume:
             shutil.rmtree(build)
         build.mkdir(exist_ok=True)
+        # finished shards are reused only by a run with the same source and parameters
+        run_key = _fingerprint(source, params, b"")
+        marker = build / RUN_MARKER
+        if not marker.is_file() or marker.read_text(encoding="utf-8") != run_key:
+            shutil.rmtree(build)
+            build.mkdir()
+            marker.write_text(run_key, encoding="utf-8")
         for group, name in zip(groups, files):
             if not (build / name).is_file():  # a finished shard of an interrupted run
                 run(group, build / name)
@@ -296,6 +315,7 @@ def to_safetensors(source: Checkpoint, out: str | Path, *, dtype: str | None = N
                 if item.is_file() and item.suffix not in WEIGHT_FILES and not item.name.endswith(".index.json"):
                     shutil.copyfile(item, build / item.name)
                     copied.append(item.name)
+        marker.unlink()
         os.rename(build, out)
         written = files + copied
     return {"out": str(out), "files": written, "tensors": len(outs), "bytes": sum(o.nbytes for o in outs),
@@ -309,17 +329,24 @@ def _count(items) -> dict:
     return dict(sorted(out.items()))
 
 
+# llama.cpp's substitute when a row is not a whole number of 256-value blocks. It uses IQ4_NL
+# for Q2_K and Q3_K; llmscan has no IQ4_NL encoder and uses Q4_0, which has the same size.
+BLOCK_FALLBACK = {"Q2_K": "Q4_0", "Q3_K": "Q4_0", "Q4_K": "Q5_0", "Q5_K": "Q5_1", "Q6_K": "Q8_0"}
+
+
 def gguf_tensor_type(name: str, shape: tuple[int, ...], source_dtype: str, target: str) -> str:
     """The stored type of one tensor in a file converted to `target`, following llama.cpp:
-    vectors and scalars stay F32, matrices take the target type, and a matrix whose row width
-    is not a multiple of the quantization block falls back to F16. Integer tensors are kept."""
+    vectors and scalars stay F32 and matrices take the target type. A matrix whose row width
+    is not a multiple of the type's block takes the 32-value type in `BLOCK_FALLBACK`, or F16
+    if that does not fit either. Integer tensors are kept."""
     if source_dtype not in FLOAT_DTYPES and source_dtype not in ggml_quants.DECODERS and source_dtype not in FP8_TABLES:
         return source_dtype
     if len(shape) < 2:
         return "F32"
-    if target in ggml_quants.ENCODERS and shape[-1] % ggml_quants.BLOCK_TYPES[target][1]:
-        return "F16"
-    return target
+    for kind in (target, BLOCK_FALLBACK.get(target)):
+        if kind and (kind not in ggml_quants.ENCODERS or shape[-1] % ggml_quants.BLOCK_TYPES[kind][1] == 0):
+            return kind
+    return "F16"
 
 
 def _config_records(config: dict, arch: str, name: str) -> list[bytes]:
@@ -348,7 +375,7 @@ def _config_records(config: dict, arch: str, name: str) -> list[bytes]:
 def to_gguf(source: Checkpoint, out: str | Path, *, dtype: str = "F16",
             metadata_from: str | Path | None = None, search: bool = True, resume: bool = True,
             workers: int = 1, chunk: int = CHUNK,
-            report: Callable[[float, str], None] | None = None) -> dict:
+            report: Callable[[float, str], None] | None = None, dry_run: bool = False) -> dict:
     """Write `source` as one GGUF file whose weight matrices are stored as `dtype`.
 
     A GGUF source keeps its metadata and tensor names (a requantization). A safetensors source
@@ -365,10 +392,11 @@ def to_gguf(source: Checkpoint, out: str | Path, *, dtype: str = "F16",
         raise CheckpointError(f"dtype must be one of {', '.join(GGUF_TARGETS)}")
     is_gguf = isinstance(source, GGUFCheckpoint)
     warnings: list[str] = []
+    orders: dict = {}
     template = GGUFCheckpoint(metadata_from) if metadata_from else source if is_gguf else None
     if is_gguf:
         names = {n: n for n in source.tensors}
-        order = sorted(source.tensors, key=lambda n: source.tensors[n].start)
+        entries = [(n, n) for n in sorted(source.tensors, key=lambda n: source.tensors[n].start)]
     else:
         try:
             config = json.loads((source.path / "config.json").read_text(encoding="utf-8"))
@@ -383,6 +411,11 @@ def to_gguf(source: Checkpoint, out: str | Path, *, dtype: str = "F16",
         if unknown:
             raise CheckpointError(f"no GGUF name for {len(unknown)} tensors, e.g. {unknown[0]}")
         order = list(source.tensors)
+        heads = config.get("num_attention_heads")
+        orders = row_orders({n: n for n in names}, {n: t.shape[0] for n, t in source.tensors.items() if t.shape},
+                            arch, heads, config.get("num_key_value_heads"), "gguf")
+        if arch == "llama" and not orders:
+            raise CheckpointError("config.json has no num_attention_heads, needed to lay out q_proj/k_proj for GGUF")
         if template is not None:
             # llama.cpp reads tensors by name, but keeping the template's order makes the file
             # comparable with a reference conversion
@@ -391,44 +424,59 @@ def to_gguf(source: Checkpoint, out: str | Path, *, dtype: str = "F16",
             t_arch = template.metadata.get("general.architecture")
             if t_arch != arch:
                 raise CheckpointError(f"{metadata_from} is a {t_arch} model, the source is {arch}")
-            missing = sorted(set(rank) - set(names.values()))
-            extra = sorted(set(names.values()) - set(rank))
+            entries = [(names[n], n) for n in order]
+            # llama.cpp stores the output matrix even when the model ties it to the embedding
+            embed = next((n for n in order if names[n] == "token_embd.weight"), None)
+            if ("output.weight" in rank and "output.weight" not in names.values() and embed is not None
+                    and config.get("tie_word_embeddings", True)):
+                entries.append(("output.weight", embed))
+                entries.sort(key=lambda e: rank.get(e[0], len(rank)))
+            written = {g for g, _ in entries}
+            missing = sorted(set(rank) - written)
+            extra = sorted(written - set(rank))
             if extra:
                 raise CheckpointError(f"{metadata_from} does not describe this model: it lacks {extra[0]}")
             if missing:
                 warnings.append(f"the metadata file has {len(missing)} tensors the source lacks, e.g. {missing[0]}")
-            for n in order:
-                if template.tensors[names[n]].shape != source.tensors[n].shape:
-                    raise CheckpointError(f"{metadata_from} does not describe this model: {names[n]} has another shape")
+            for g, n in entries:
+                if template.tensors[g].shape != source.tensors[n].shape:
+                    raise CheckpointError(f"{metadata_from} does not describe this model: {g} has another shape")
         else:
+            entries = [(names[n], n) for n in order]
             warnings.append("no metadata_from: the file has no tokenizer and llama.cpp cannot run it")
 
     if template is not None:
         alignment = template.layout["alignment"]
-        skip = {"general.file_type", "general.quantization_version"}
         records = []
         with template.files[0].open("rb") as f:
             for k, (a, b) in template.layout["kv_spans"].items():
-                if k not in skip:
-                    f.seek(a)
-                    records.append(f.read(b - a))
+                f.seek(a)
+                records.append((k, f.read(b - a)))
     else:
         alignment = 32
-        records = _config_records(config, arch, source.path.name)
-    if dtype in FILE_TYPES:
-        records.append(kv_record("general.file_type", FILE_TYPES[dtype]))
-    if dtype in ggml_quants.ENCODERS:
-        records.append(kv_record("general.quantization_version", 2))
+        records = [(None, r) for r in _config_records(config, arch, source.path.name)]
+    replace = {"general.file_type": FILE_TYPES.get(dtype),
+               "general.quantization_version": 2 if dtype in ggml_quants.ENCODERS else None}
+    present = {k for k, _ in records}
+    # a replaced record keeps its place, so an unchanged type reproduces the template's header
+    records = [kv_record(k, replace[k]) if replace.get(k) is not None else r for k, r in records]
+    records += [kv_record(k, v) for k, v in replace.items() if v is not None and k not in present]
 
     plan = []
-    for n in order:
+    for g, n in entries:
         t = source.tensors[n]
-        target = gguf_tensor_type(names[n], t.shape, t.dtype, dtype)
-        plan.append((names[n], n, target, t.shape, stored_nbytes(target, t.numel)))
+        target = gguf_tensor_type(g, t.shape, t.dtype, dtype)
+        plan.append((g, n, target, t.shape, stored_nbytes(target, t.numel)))
     header, pads = build_header(records, [(name, d, shape, size) for name, _, d, shape, size in plan], alignment)
-    outs = [Out(name, src, d, shape, size, pad) for (name, src, d, shape, size), pad in zip(plan, pads)]
-    params = {"op": "to_gguf", "dtype": dtype, "search": search,
+    outs = [Out(name, src, d, shape, size, pad, orders.get(src)) for (name, src, d, shape, size), pad in zip(plan, pads)]
+    params = {"op": "to_gguf", "dtype": dtype, "search": search, "permuted": sorted(orders),
               "metadata_from": str(Path(metadata_from).resolve()) if metadata_from else None}
+    if dry_run:
+        if template is not None and template is not source:
+            template.close()
+        return {"out": str(out), "dry_run": True, "tensors": len(outs),
+                "bytes": len(header) + sum(o.nbytes + o.pad for o in outs),
+                "dtypes": _count(o.dtype for o in outs), "warnings": warnings}
     out.parent.mkdir(parents=True, exist_ok=True)
     stats = write_stream(source, out, header, outs, key=_fingerprint(source, params, header), resume=resume,
                          step=_progress(sum(o.nbytes for o in outs), report), workers=workers, search=search,

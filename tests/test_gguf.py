@@ -266,8 +266,8 @@ class TestGGUFReader(unittest.TestCase):
             self.assertEqual(b"".join(chunks), raw[:1020])
 
     def test_rejects_unknown_ggml_type(self):
-        write_gguf(self.path, {"x": (19, (4,), bytes(16))})
-        with self.assertRaisesRegex(CheckpointError, "type id 19"):
+        write_gguf(self.path, {"x": (99, (4,), bytes(16))})
+        with self.assertRaisesRegex(CheckpointError, "type id 99"):
             GGUFCheckpoint(self.path)
 
     def test_rejects_shape_not_a_whole_number_of_blocks(self):

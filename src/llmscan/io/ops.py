@@ -6,13 +6,14 @@ import json
 import os
 from pathlib import Path
 
-from llmscan import ops
+from llmscan import atomic, ops
 from llmscan.checkpoint import open_checkpoint
 from llmscan.io import convert, hashing
 from llmscan.io.formats import SUPPORT, support_matrix
 from llmscan.safetensors_io import CheckpointError
 
 _COMMON = [
+    ops.Param("dry_run", "bool", "report what would be written (files, types, size) without writing", default=False),
     ops.Param("resume", "bool", "continue an interrupted run of the same command", default=True, advanced=True),
     ops.Param("workers", "int", "threads that encode pieces (results do not depend on it)", default=0,
               minimum=0, maximum=256, advanced=True),
@@ -48,7 +49,7 @@ def _to_safetensors(job: ops.Job, p: dict, require_gguf: bool | None) -> dict:
         shard = int(p["max_shard_gb"] * (1 << 30)) if p.get("max_shard_gb") else None
         return _guard(convert.to_safetensors, ckpt, p["out"], dtype=p["dtype"], max_shard_bytes=shard,
                       config_from=p.get("config_from"), resume=p["resume"], workers=_workers(p["workers"]),
-                      chunk=p["chunk_values"], report=job.report)
+                      chunk=p["chunk_values"], report=job.report, dry_run=p["dry_run"])
 
 
 @ops.operation(
@@ -89,7 +90,7 @@ def _to_gguf(job: ops.Job, p: dict, require_gguf: bool) -> dict:
                                      f"use {'convert.requantize' if is_gguf else 'export.gguf'}")
         return _guard(convert.to_gguf, ckpt, p["out"], dtype=p["dtype"], metadata_from=p.get("metadata_from"),
                       search=not p["fast"], resume=p["resume"], workers=_workers(p["workers"]),
-                      chunk=p["chunk_values"], report=job.report)
+                      chunk=p["chunk_values"], report=job.report, dry_run=p["dry_run"])
 
 
 _FAST = ops.Param("fast", "bool", "K-quants: skip the scale search (about 8x faster, slightly higher error)",
@@ -145,7 +146,7 @@ def hash_tensors(job: ops.Job, p: dict) -> dict:
         if out.exists():
             raise ops.OperationError(f"{out} already exists")
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+        atomic.write_text(out, json.dumps(m, indent=1) + "\n")
     if not p["tensors"]:
         m = {k: v for k, v in m.items() if k != "tensors"}
     return m

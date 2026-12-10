@@ -23,8 +23,8 @@ from pathlib import Path
 import numpy as np
 
 from llmscan.io import ggml_quants
-from llmscan.io.names import gguf_to_hf
-from llmscan.safetensors_io import FLOAT_DTYPES, Checkpoint, CheckpointError, TensorInfo
+from llmscan.io.names import gguf_to_hf, row_orders
+from llmscan.safetensors_io import FLOAT32_CHUNK, FLOAT_DTYPES, Checkpoint, CheckpointError, TensorInfo
 
 MAGIC = b"GGUF"
 VERSIONS = (2, 3)
@@ -44,6 +44,8 @@ GGML_TYPES = {
     8: ("Q8_0", 32, 34), 9: ("Q8_1", 32, 36),
     10: ("Q2_K", 256, 84), 11: ("Q3_K", 256, 110), 12: ("Q4_K", 256, 144),
     13: ("Q5_K", 256, 176), 14: ("Q6_K", 256, 210), 15: ("Q8_K", 256, 292),
+    # no decoder: listed, hashed and copied as bytes
+    16: ("IQ2_XXS", 256, 66), 17: ("IQ2_XS", 256, 74), 18: ("IQ3_XXS", 256, 98), 19: ("IQ1_S", 256, 50), 21: ("IQ3_S", 256, 110), 22: ("IQ2_S", 256, 82), 29: ("IQ1_M", 256, 56),
     20: ("IQ4_NL", 32, 18), 23: ("IQ4_XS", 256, 136), 34: ("TQ1_0", 256, 54), 35: ("TQ2_0", 256, 66),
     24: ("I8", 1, 1), 25: ("I16", 1, 2), 26: ("I32", 1, 4), 27: ("I64", 1, 8), 28: ("F64", 1, 8),
 }
@@ -233,7 +235,18 @@ class GGUFCheckpoint(Checkpoint):
         with self.path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
             self.metadata, self.tensors, self.layout = read_gguf(mm, self.path)
         arch = self.metadata.get("general.architecture")
-        self.hf_names: dict[str, str] = gguf_to_hf(self.tensors, arch if isinstance(arch, str) else None)
+        arch = arch if isinstance(arch, str) else None
+        self.hf_names: dict[str, str] = gguf_to_hf(self.tensors, arch)
+        # stored name -> for each Hugging Face row, the stored row that holds it (llama q/k only)
+        self.row_order: dict[str, np.ndarray] = row_orders(
+            self.hf_names, {n: t.shape[0] for n, t in self.tensors.items() if t.shape}, arch,
+            self.metadata.get(f"{arch}.attention.head_count"), self.metadata.get(f"{arch}.attention.head_count_kv"),
+            "hf")
+
+    def iter_hf_float32(self, name: str, chunk: int = FLOAT32_CHUNK):
+        if name in self.row_order:
+            return self.iter_rows_float32(name, self.row_order[name], chunk)
+        return self.iter_float32(name, chunk)
 
     def decodable(self, dtype: str) -> bool:
         return dtype in FLOAT_DTYPES or dtype in ggml_quants.DECODERS

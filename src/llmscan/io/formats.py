@@ -42,7 +42,8 @@ def support_matrix() -> list[dict]:
         fp = d in FLOAT_DTYPES or d in FP8_TABLES
         rows.append({"format": "safetensors", "type": d, "read_bytes": True, "decode": fp, "write": fp,
                      "edit": fp,
-                     "note": "8-bit float, table decode, nearest-value encode" if d in FP8_TABLES else
+                     "note": "power-of-two scale (no sign, no zero): nearest power of two on write" if d == "F8_E8M0" else
+                             "8-bit float, table decode, nearest-value encode" if d in FP8_TABLES else
                              "" if fp else "integer or boolean: copied, hashed and compared as bytes"})
     for _, (d, block, size) in sorted(GGML_TYPES.items()):
         dec = d in FLOAT_DTYPES or d in ggml_quants.DECODERS

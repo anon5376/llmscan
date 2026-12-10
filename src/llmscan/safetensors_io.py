@@ -268,6 +268,28 @@ class Checkpoint:
         for lo in range(0, t.numel, step):
             yield self._decode(t, lo, min(lo + step, t.numel))
 
+    def iter_rows_float32(self, name: str, order: np.ndarray, chunk: int = FLOAT32_CHUNK) -> Iterator[np.ndarray]:
+        """Like `iter_float32`, but yields the first-axis rows listed in `order`, in that order.
+        Each piece decodes only the stored span that covers its rows, so a permutation that
+        moves rows a short distance costs little more than a straight read."""
+        t = self.tensors[name]
+        if not self.decodable(t.dtype):
+            raise CheckpointError(f"{name}: dtype {t.dtype} is not a supported float type")
+        rows = t.shape[0] if t.shape else 1
+        width = t.numel // rows
+        order = np.asarray(order, dtype=np.int64)
+        if order.size and (order.min() < 0 or order.max() >= rows):
+            raise IndexError("row order outside the tensor")
+        batch = max(1, chunk // width)
+        for lo in range(0, order.size, batch):
+            idx = order[lo:lo + batch]
+            a, b = int(idx.min()), int(idx.max()) + 1
+            yield self._decode(t, a * width, b * width).reshape(b - a, width)[idx - a].reshape(-1)
+
+    def iter_hf_float32(self, name: str, chunk: int = FLOAT32_CHUNK) -> Iterator[np.ndarray]:
+        """The tensor's values in the Hugging Face layout. Safetensors is already in it."""
+        return self.iter_float32(name, chunk)
+
     def iter_values(self, name: str, chunk: int = VALUE_CHUNK) -> Iterator[np.ndarray]:
         """The tensor's values as flat float64 chunks of at most `chunk` elements. Every supported
         float dtype converts to float64 without loss, and memory stays bounded by the chunk."""

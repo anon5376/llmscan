@@ -4,7 +4,7 @@ Two digests per tensor:
 
 - `bytes`: the stored bytes, exactly as on disk. Equal digests mean identical storage.
 - `values`: the dtype-independent content: the shape followed by the values as little-endian
-  float32, decoded in pieces. A tensor has the same value digest in safetensors and in GGUF,
+  float32 in the Hugging Face row layout, decoded in pieces. A tensor has the same value digest in safetensors and in GGUF,
   and before and after a lossless change of container or shard layout. F64 tensors are rounded
   to float32 for this digest; integer tensors use their stored bytes.
 
@@ -55,7 +55,7 @@ def tensor_values_digest(ckpt: Checkpoint, name: str, algorithm: str = "sha256")
     h = _new(algorithm)
     h.update(struct.pack(f"<Q{len(t.shape)}Q", len(t.shape), *t.shape))
     if ckpt.decodable(t.dtype):
-        for piece in ckpt.iter_float32(name):
+        for piece in ckpt.iter_hf_float32(name):
             h.update(piece.astype("<f4", copy=False).tobytes())
     else:
         h.update(t.dtype.encode())
