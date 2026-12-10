@@ -31,6 +31,7 @@ import contextvars
 import functools
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -49,10 +50,10 @@ from llmscan.patch.journal import State, replayable
 from llmscan.safetensors_io import FLOAT_DTYPES, Checkpoint, CheckpointError
 
 __all__ = ["MANIFEST", "UNDO", "apply_edit", "file_hashes", "manifest_path", "options", "read_manifest",
-           "recipe_for", "sha256", "undo_path", "withholds_undo", "UNDO_PARAM"]
+           "recipe_for", "sha256", "undo_path", "withholds_undo", "UNDO_PARAM", "SEED_PARAM", "SEED_WITHHELD"]
 
 _OPTIONS: contextvars.ContextVar[dict] = contextvars.ContextVar("llmscan_patch_options", default={})
-_DEFAULTS = {"reversible": True, "resumable": True, "history": True, "undo": True}
+_DEFAULTS = {"reversible": True, "resumable": True, "history": True, "undo": True, "seed": True}
 
 
 @contextlib.contextmanager
@@ -62,7 +63,8 @@ def options(**values):
     `reversible=False` writes no undo data (saves the changed tensors' size on disk; no rollback),
     `resumable=False` keeps no resume cache, `history=False` appends nothing to the history.
     `undo=False` withholds undo data and says so in the manifest; `undo=PATH` writes it to that new
-    path, which must lie outside the export, instead of beside the export.
+    path, which must lie outside the export, instead of beside the export. `seed=False` keeps the
+    recipe's random seed out of the manifest, history and resume journal (`"seed": "withheld"`).
     """
     unknown = set(values) - set(_DEFAULTS)
     if unknown:
@@ -84,12 +86,38 @@ UNDO_PARAM = ops.Param(
     default=None, advanced=True)
 
 
+SEED_WITHHELD = "withheld"
+SEED_PARAM = ops.Param(
+    "seed", "int", "random seed, to repeat a run exactly. By default one is drawn from the operating system. "
+    "It is never recorded: with it, anyone holding the output could invert the random part of the operation",
+    default=None, minimum=0, advanced=True)
+
+
+def _without_seed(value):
+    if isinstance(value, dict):
+        return {k: SEED_WITHHELD if k == "seed" else _without_seed(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_without_seed(v) for v in value]
+    return value
+
+
 def withholds_undo(fn):
-    """For an operation that removes or embeds a watermark: no undo data unless the caller names a path (`UNDO_PARAM`)."""
+    """For an operation that removes or embeds a watermark: nothing in or beside the export lets its holder reverse it.
+
+    No undo data unless the caller names a path (`UNDO_PARAM`). If the operation takes a `seed`
+    (`SEED_PARAM`), one is drawn from `os.urandom` when none is given, and the seed, given or
+    drawn, is replaced by `"withheld"` in the manifest, the history, the journal and the result.
+    Such an export is deliberately not reproducible from its recipe.
+    """
     @functools.wraps(fn)
     def run(job, p):
-        with options(undo=p.get("undo") or False):
-            return fn(job, p)
+        if "seed" not in p:
+            with options(undo=p.get("undo") or False):
+                return fn(job, p)
+        if p["seed"] is None:
+            p = {**p, "seed": int.from_bytes(os.urandom(8), "little") >> 1}
+        with options(undo=p.get("undo") or False, seed=False):
+            return _without_seed(fn(job, p))
     return run
 
 
@@ -296,6 +324,8 @@ def apply_edit(source: str | Path, out: str | Path | None, edit: Edit, recipe: d
                dry_run: bool = False, job: ops.Job | None = None) -> dict:
     job = job or ops.Job()
     source = Path(source)
+    if not _option("seed"):
+        recipe = _without_seed(recipe)
     with _open(source) as ckpt:
         if dry_run:
             try:
@@ -315,7 +345,7 @@ def apply_edit(source: str | Path, out: str | Path | None, edit: Edit, recipe: d
         keep = False
         try:
             before = fingerprint(ckpt)
-            state.begin(source, recipe, before, job.workdir, _option("resumable"))
+            state.begin(source, recipe, before, job.workdir, _option("resumable") and _option("seed"))  # no seed in the key: no reuse
 
             def cached_edit(name, info, c):
                 job.check()

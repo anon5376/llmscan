@@ -72,7 +72,7 @@ def tensor_op(job: ops.Job, p: dict) -> dict:
      ops.Param("permute", "bool", "reorder the hidden neurons of each MLP block (function-preserving)", default=True),
      ops.Param("low_bits", "int", "lowest mantissa bits to randomise in every matrix", default=1, minimum=0, maximum=23),
      ops.Param("noise", "float", "Gaussian noise, in standard deviations of each matrix", default=0.0, minimum=0.0, maximum=10.0),
-     ops.Param("seed", "int", "random seed", default=0, advanced=True),
+     _patch.SEED_PARAM,
      ops.Param("dry_run", "bool", "report what would change without writing", default=False),
      _patch.UNDO_PARAM],
     writes=True, experimental=True,
