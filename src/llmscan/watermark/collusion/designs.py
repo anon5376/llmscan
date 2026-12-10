@@ -57,7 +57,7 @@ def scale(values: np.ndarray) -> float:
 
 
 def embed(source: Path, out: Path, key: str, bits: np.ndarray, design: str, delta: float, density: float,
-          job: ops.Job, recipe: dict) -> dict:
+          job: ops.Job, recipe: dict, dry_run: bool = False) -> dict:
     m = len(bits)
     sym = (2.0 * bits.astype(np.float32) - 1.0)
 
@@ -68,7 +68,7 @@ def embed(source: Path, out: Path, key: str, bits: np.ndarray, design: str, delt
         pos, car = layout(key, name, w.size, m, design, density)
         return w + (delta * scale(w)) * (car * sym[pos]).reshape(w.shape)
 
-    return apply_edit(source, out, edit, recipe, job=job)
+    return apply_edit(source, out, edit, recipe, dry_run=dry_run, job=job)
 
 
 def read(original: Path, suspect: Path, key: str, m: int, design: str, delta: float, density: float,

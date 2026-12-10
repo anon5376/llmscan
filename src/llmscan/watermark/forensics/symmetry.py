@@ -56,7 +56,7 @@ def capacity_bits(tensors: dict) -> float:
     return sum(math.lgamma(tensors[m[0][0]].shape[0] + 1) / math.log(2) for m in blocks(tensors).values())
 
 
-def _rewrite(source: Path, out: Path, order_for, recipe: dict, job: ops.Job) -> dict:
+def _rewrite(source: Path, out: Path, order_for, recipe: dict, job: ops.Job, dry_run: bool = False) -> dict:
     try:
         with open_checkpoint(source) as ck:
             found = blocks(ck.tensors)
@@ -80,7 +80,7 @@ def _rewrite(source: Path, out: Path, order_for, recipe: dict, job: ops.Job) -> 
         w = ckpt.to_float32(name)
         return w[order] if axis == 0 else w[:, order]
 
-    result = apply_edit(source, out, edit, recipe, job=job)
+    result = apply_edit(source, out, edit, recipe, dry_run=dry_run, job=job)
     result["blocks"] = len(found)
     result["capacity_bits"] = round(sum(math.lgamma(1 + _hidden(source, ms[0][0])) / math.log(2) for ms in found.values()), 1)
     return result
@@ -91,14 +91,14 @@ def _hidden(source: Path, name: str) -> int:
         return ck.tensors[name].shape[0]
 
 
-def permute(source: Path, out: Path, identifier: str, job: ops.Job) -> dict:
+def permute(source: Path, out: Path, identifier: str, job: ops.Job, dry_run: bool = False) -> dict:
     def order_for(prefix, key_name, ckpt):
         seed = int.from_bytes(hashlib.sha256(f"units:{identifier}:{prefix}".encode()).digest()[:8], "little")
         return np.random.default_rng(seed).permutation(ckpt.tensors[key_name].shape[0])
-    return _rewrite(source, out, order_for, {"operation": "watermark.forensics.permute_units", "identifier": identifier}, job)
+    return _rewrite(source, out, order_for, {"operation": "watermark.forensics.permute_units", "identifier": identifier}, job, dry_run)
 
 
-def canonical(source: Path, out: Path, job: ops.Job) -> dict:
+def canonical(source: Path, out: Path, job: ops.Job, dry_run: bool = False) -> dict:
     def order_for(prefix, key_name, ckpt):
         info = ckpt.tensors[key_name]
         stride = info.nbytes // info.shape[0]
@@ -110,4 +110,4 @@ def canonical(source: Path, out: Path, job: ops.Job) -> dict:
             digests += [hashlib.blake2b(buf[i:i + stride], digest_size=16).digest() for i in range(0, usable, stride)]
             buf = buf[usable:]
         return np.array(sorted(range(len(digests)), key=digests.__getitem__))
-    return _rewrite(source, out, order_for, {"operation": "watermark.forensics.canonical_units"}, job)
+    return _rewrite(source, out, order_for, {"operation": "watermark.forensics.canonical_units"}, job, dry_run)

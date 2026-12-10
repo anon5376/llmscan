@@ -62,7 +62,7 @@ def combine(x: np.ndarray, strategy: str, rng: np.random.Generator, noise: float
     raise ops.OperationError(f"unknown strategy {strategy}")
 
 
-def attack(paths: list[Path], out: Path, strategy: str, seed: int, noise: float, job: ops.Job) -> dict:
+def attack(paths: list[Path], out: Path, strategy: str, seed: int, noise: float, job: ops.Job, dry_run: bool = False) -> dict:
     if strategy not in STRATEGIES:
         raise ops.OperationError(f"strategy must be one of {', '.join(STRATEGIES)}")
     try:
@@ -84,7 +84,7 @@ def attack(paths: list[Path], out: Path, strategy: str, seed: int, noise: float,
 
     try:
         return apply_edit(paths[0], out, edit, {"operation": "watermark.collusion.attack", "strategy": strategy, "seed": seed,
-                                                "noise": noise, "copies": [str(p) for p in paths]}, job=job)
+                                                "noise": noise, "copies": [str(p) for p in paths]}, dry_run=dry_run, job=job)
     finally:
         for k in others:
             k.close()

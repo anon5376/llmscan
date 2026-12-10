@@ -97,6 +97,7 @@ def sanitize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("rate", "float", "share of positions used (LSB and QIM families)", default=1.0, minimum=0.0, maximum=1.0),
      ops.Param("pattern", "str", "regular expression selecting target tensors", default=""),
      ops.Param("count", "int", "number of target tensors, chosen by key (0 = all matching)", default=0, minimum=0),
+     ops.Param("dry_run", "bool", "report what would change without writing the copy or the secret", default=False),
      _patch.UNDO_PARAM],
     writes=True, experimental=True,
 )
@@ -104,7 +105,9 @@ def sanitize_op(job: ops.Job, p: dict) -> dict:
 def fixture_embed_op(job: ops.Job, p: dict) -> dict:
     from llmscan.watermark.blind_stat.fixtures import embed
 
-    r = embed(p["model"], p["out"], p["family"], p["key"], p["strength"], p["rate"], p["pattern"] or None, p["count"], job=job)
+    r = embed(p["model"], p["out"], p["family"], p["key"], p["strength"], p["rate"], p["pattern"] or None, p["count"], dry_run=p["dry_run"], job=job)
+    if p["dry_run"]:
+        return {**r["patch"], "targets": len(r["secret"]["targets"])}
     atomic.write_text(Path(p["secret"]), json.dumps(r["secret"]) + "\n")
     return {"output": r["patch"]["output"], "secret": p["secret"], "targets": len(r["secret"]["targets"])}
 

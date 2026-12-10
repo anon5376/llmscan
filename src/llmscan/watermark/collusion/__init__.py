@@ -31,6 +31,7 @@ USERS = ops.Param("users", "int", "number of registered users", default=1000, mi
 CODE = ops.Param("code", "choice", "tardos: bias-based code; uniform: independent fair bits", default="tardos", choices=("tardos", "uniform"))
 DESIGN = ops.Param("design", "choice", "how bits are spread over weights", default="dense", choices=designs.DESIGNS)
 DELTA = ops.Param("delta", "float", "mark amplitude as a fraction of each tensor's standard deviation", default=0.01, minimum=0, maximum=10)
+DRY_RUN = ops.Param("dry_run", "bool", "report what would change without writing", default=False)
 DENSITY = ops.Param("density", "float", "fraction of weights that carry (sparse design)", default=0.01, minimum=1e-6, maximum=1)
 
 
@@ -65,7 +66,7 @@ def simulate_op(job: ops.Job, p: dict) -> dict:
     [ops.Param("model", "path", "the original model (directory or .safetensors)", required=True),
      ops.Param("out", "path", "where to write the user's copy (must not exist)", required=True),
      ops.Param("user", "int", "user index (row of the code matrix)", required=True, minimum=0),
-     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY,
+     KEY, LENGTH, USERS, CODE, DESIGN, DELTA, DENSITY, DRY_RUN,
      _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
@@ -76,7 +77,7 @@ def embed_op(job: ops.Job, p: dict) -> dict:
         raise ops.OperationError("user must be below users")
     _, x = codes.keyed(p["key"], p["length"], p["users"], p["code"])
     recipe = {"operation": "watermark.collusion.embed", **{k: p[k] for k in ("user", "length", "users", "code", "design", "delta", "density")}}
-    return designs.embed(Path(p["model"]), Path(p["out"]), p["key"], x[p["user"]], p["design"], p["delta"], p["density"], job, recipe)
+    return designs.embed(Path(p["model"]), Path(p["out"]), p["key"], x[p["user"]], p["design"], p["delta"], p["density"], job, recipe, p["dry_run"])
 
 
 @ops.operation(
@@ -126,14 +127,14 @@ def localize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("out", "path", "where to write the combined copy (must not exist)", required=True),
      ops.Param("strategy", "choice", "how to combine weights that differ", default="average", choices=attacks.STRATEGIES),
      ops.Param("noise", "float", "noise level for strategy=noise, in units of the typical step between copies", default=1.0, minimum=0),
-     ops.Param("seed", "int", "random seed", default=0),
+     ops.Param("seed", "int", "random seed", default=0), DRY_RUN,
      _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )
 @_patch.withholds_undo
 def attack_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: (copies + 2) arrays the size of the largest tensor that differs."""
-    return attacks.attack(_paths(p["models"]), Path(p["out"]), p["strategy"], p["seed"], p["noise"], job)
+    return attacks.attack(_paths(p["models"]), Path(p["out"]), p["strategy"], p["seed"], p["noise"], job, p["dry_run"])
 
 
 @ops.operation(
