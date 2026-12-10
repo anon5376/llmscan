@@ -35,7 +35,7 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
 | `src/llmscan/ops/` | registry contract (coordinator) | `inspect` |
 | `src/llmscan/*.py` (existing) | base-vs-suspect comparison engine; kept working | `compare` |
 | `src/llmscan/io/` | readers and streaming writers: safetensors, shards, HF dirs, GGUF, quantized | `convert`, `export` |
-| `src/llmscan/patch/` | hashing, reversible patches, recipes, history, rollback, export validation | `patch`, `history` |
+| `src/llmscan/patch/` | `apply_edit`, hashing, reversible patches, recipes, history, rollback, export validation | `patch`, `history` |
 | `src/llmscan/modify/` | tensor edits, directional ablation, merge, prune, compress, restore | `modify`, `merge` |
 | `src/llmscan/runtime/` | optional torch runtime: load, generate, hooks, device selection | (library only) |
 | `src/llmscan/lab/` | Neuron Lab: activations, attention, interventions, steering vectors | `lab`, `steer` |
@@ -55,10 +55,13 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
   checkpoint; `edit(name, info, source)` returns new values for a tensor or `None` to keep its
   bytes. Every module that changes weights supplies an `edit` and never opens files for writing
   itself. The io team extends the same call to GGUF and quantized formats.
-- **Changing weights:** modification code produces a *patch* (per-tensor new values or deltas plus
-  source and result hashes). `llmscan.patch` applies, inverts, records and verifies it. Modify,
-  lab (permanent steering), merge and watermark removal all emit patches rather than files.
-- **Running a model:** only `llmscan.runtime` imports torch. Lab and eval call it.
+- **Changing weights:** `llmscan.patch.apply_edit(source, out, edit, recipe, dry_run, job)` is the
+  only way an operation produces modified weights: dry run, streamed copy, and a
+  `llmscan-patch.json` manifest with recipe, changed tensors and SHA-256 of every file. The patch
+  team extends it (reversible deltas, history, rollback, resume) without changing the signature.
+- **Running a model:** only `llmscan.runtime` imports torch: `runtime.load(path) -> Model` with
+  `generate`, `forward`, `logprobs`, `module(name)` and temporary `hooks({...})`. Lab and eval
+  build on it and extend it through its owner.
 - **Front ends:** `ops.all_operations()`, `Operation.describe()`, `ops.run(name, params, job)`.
 
 ## Compatibility
