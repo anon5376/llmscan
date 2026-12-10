@@ -27,7 +27,12 @@ Decision rule (`detect.py`): `watermark-evidence` only when pair or serial stati
 thresholds on pure-grid tensors that have peers. Grid, peer, comb and spectral anomalies alone give
 `insufficient-evidence`, and so does a checkpoint whose tests have too little power (float32
 tensors, tiny models). Otherwise `no-evidence`. Thresholds were set on the development zoo of
-doc 33, so the false-positive figures there are in-sample.
+doc 33, so the false-positive figures there are in-sample. Correction from the independent review
+(file 90 §5, doc 33 addendum): the second number of `pooled_z` (the pair statistic on the second
+bit, described in the code as a control) also triggers `watermark-evidence` when it is 5 or more,
+and the rule gives false `watermark-evidence` on dequantised, pruned and sanitised clean
+checkpoints and on 3 of 28 public checkpoints outside the zoo. Every "detected" entry below is
+therefore a statement about fixtures against their own clean host, not a positive predictive value.
 
 ## Reproduction
 

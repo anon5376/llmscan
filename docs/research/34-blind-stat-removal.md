@@ -70,6 +70,11 @@ starting value but stays above 6; "survives" otherwise.
 - **Negative.** The spread-spectrum, projection and rank-one marks survive every sanitiser tried,
   including 5% noise at 0.20 nats, with owner z unchanged (50, 52, 55, 16). No blind
   transformation here removes them at acceptable cost.
+- **Negative (independent review, file 90 §5).** The default sanitiser output of unmarked
+  SmolLM2-135M is called `watermark-evidence` by `watermark.blind_stat_detect` (pooled pair z 29.9,
+  estimated overwrite rate 0.92, five role groups, reported p 2.9e-194). Randomising the low bit is
+  the trace the detector looks for. A sanitised file is therefore not "clean-looking", and the
+  detector cannot confirm removal.
 - **Negative.** `bench removal` records `owner_detects` with an extra bit-error rule
   (bit error <= 0.25). Under that rule dithered QIM after `low_bits=3` counts as undetected at
   z = 407. The table above uses z alone for that reason.
