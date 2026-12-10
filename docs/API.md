@@ -173,6 +173,9 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 
 | operation | safetensors | safetensors-sharded | hf-dir | gguf | gguf-quantized |
 |---|:-:|:-:|:-:|:-:|:-:|
+| `compare.claim` | not declared | not declared | not declared | not declared | not declared |
+| `compare.inventory` | not declared | not declared | not declared | not declared | not declared |
+| `compare.scan` | not declared | not declared | not declared | not declared | not declared |
 | `compress.apply_lora` | not declared | not declared | not declared | not declared | not declared |
 | `compress.calibrate` | not declared | not declared | not declared | not declared | not declared |
 | `compress.extract_lora` | not declared | not declared | not declared | not declared | not declared |
@@ -201,6 +204,13 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `inspect.stats` | yes | yes | yes | yes | yes |
 | `inspect.summary` | yes | yes | yes | yes | yes |
 | `inspect.tensor` | yes | yes | yes | yes | yes |
+| `integrity.code` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.files` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.manifest` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.metadata` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.pickles` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.scan` | not declared | not declared | not declared | not declared | not declared |
+| `integrity.weights` | not declared | not declared | not declared | not declared | not declared |
 | `lab.attention` | not declared | not declared | not declared | not declared | not declared |
 | `lab.bake` | not declared | not declared | not declared | not declared | not declared |
 | `lab.causal` | not declared | not declared | not declared | not declared | not declared |
@@ -290,6 +300,51 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.theory_symmetries` | not declared | not declared | not declared | not declared | not declared |
 
 ## Operation reference
+
+### `compare.claim`
+
+Check a finished compare.scan against what the publisher says was done to the base model.
+
+**experimental**
+
+Peak memory: the three CSV files of one scan.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `scan` | path | required | output directory of compare.scan |
+| `claim` | `identical` \| `resave` \| `quantization` \| `lora` \| `abliteration` \| `finetune` | required | the claimed modification |
+| `kinds` | str |  | for claim=lora: comma-separated kinds the adapter targets, e.g. q_proj,v_proj |
+| `max_rank` | int (≥ 1) | `64` | for claim=lora: the claimed adapter rank |
+
+### `compare.inventory`
+
+Compare two checkpoints tensor by tensor: identical, changed, re-typed, reshaped, missing or extra.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `base` | path | required | the model the suspect claims to derive from |
+| `suspect` | path | required | the model under inspection |
+| `expected_kinds` | str | `attn_output,down_proj,embed_tokens,ffn_down,o_proj,token_embd` | comma-separated matrix kinds the claimed modification may change (advanced) |
+| `outlier_factor` | float (≥ 1e-09) | `3.0` | coarse outlier threshold relative to peers (advanced) |
+| `top` | int (≥ 0) | `20` | ranked tensors to return |
+| `out` | path |  | directory for inventory.csv and ranking.csv (optional) |
+
+### `compare.scan`
+
+Full base-vs-suspect scan: inventory, ΔW singular values and projection tests per changed matrix, ranking.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `base` | path | required | the model the suspect claims to derive from |
+| `suspect` | path | required | the model under inspection |
+| `out` | path | required | directory for inventory.csv, delta.csv and ranking.csv |
+| `k` | int (≥ 1) | `32` | leading singular values kept per tensor |
+| `jobs` | int (≥ 1) | `1` | concurrent tensor workers |
+| `max_memory_mib` | float (≥ 1e-06) | `512.0` | working-memory budget for concurrent tensors, MiB (advanced) |
+| `plots` | bool | `false` | also write spectra.png and effective_rank.png |
+| `expected_kinds` | str | `attn_output,down_proj,embed_tokens,ffn_down,o_proj,token_embd` | comma-separated matrix kinds the claimed modification may change (advanced) |
+| `outlier_factor` | float (≥ 1e-09) | `3.0` | coarse outlier threshold relative to peers (advanced) |
+| `top` | int (≥ 0) | `20` | ranked tensors to return |
 
 ### `compress.apply_lora`
 
@@ -767,6 +822,92 @@ baseline, whatever the tensor's size.
 | `name` | str | required | tensor name, as listed by inspect.summary tensors=true |
 | `bins` | int (≥ 1, ≤ 4096) | `32` | histogram bins |
 | `head` | int (≥ 0, ≤ 4096) | `8` | leading values to include (advanced) |
+
+### `integrity.code`
+
+Inspect the custom Python code a checkpoint asks loaders to run (auto_map / trust_remote_code).
+
+Peak memory: one source file and its syntax tree.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+
+### `integrity.files`
+
+Check that weight files parse as declared, shards match their index, and nothing unexpected sits beside them.
+
+Peak memory: one container header (at most 16 MiB).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+
+### `integrity.manifest`
+
+Hash every file of a checkpoint (SHA-256), and compare with a manifest written earlier or by the publisher.
+
+Peak memory: 1 MiB read buffer. The hashes equal the `sha256` Hugging Face lists for LFS files,
+so a download can be checked against the hub's file listing.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `expected` | path |  | manifest JSON to verify against (from this operation's `out`) |
+| `out` | path |  | write the manifest to this JSON file |
+
+### `integrity.metadata`
+
+Check configuration, chat templates, tokenizer and generation settings, and that the configuration matches the stored tensors.
+
+Peak memory: the parsed JSON files and the tensor table (no tensor data is read).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+
+### `integrity.pickles`
+
+List what each pickle-format weight file would import when loaded, without loading it.
+
+Peak memory: one pickle opcode stream, at most 256 MiB for an archive member (typically under 1 MiB).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+
+### `integrity.scan`
+
+Run every reference-free integrity check on one checkpoint and return the findings in one report.
+
+**experimental**
+
+Peak memory: as integrity.weights when weights=true, otherwise as integrity.metadata.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `weights` | bool | `true` | also read every tensor (the slow part) |
+| `spectral` | bool | `true` | compute singular values (needed for the direction and rank checks) |
+| `max_tensor_mib` | int (≥ 1) | `4096` | tensors larger than this are streamed in blocks and get no spectrum (advanced) |
+| `tensor_table` | path |  | write one JSON line of measurements per tensor to this file |
+
+### `integrity.weights`
+
+Measure every tensor: NaN/inf, storage precision, departures from the same matrix in other layers, a direction removed across layers, and unusual token rows.
+
+**experimental**
+
+Peak memory: one tensor as float32 plus, with spectral=true, 24*n^2 bytes for its smaller side n
+(about 1.1 GiB for a 4096-wide layer of a 7B model). Token matrices and tensors above
+max_tensor_mib are read in 16 MiB blocks.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `spectral` | bool | `true` | compute singular values (needed for the direction and rank checks) |
+| `max_tensor_mib` | int (≥ 1) | `4096` | tensors larger than this are streamed in blocks and get no spectrum (advanced) |
+| `tensor_table` | path |  | write one JSON line of measurements per tensor to this file |
 
 ### `lab.attention`
 

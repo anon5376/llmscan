@@ -17,3 +17,4 @@
 | [33-blind-stat-clean-zoo.md](33-blind-stat-clean-zoo.md) | False positives on clean public checkpoints | Preliminary: 0 of 68 flagged, 37 abstentions |
 | [34-blind-stat-removal.md](34-blind-stat-removal.md) | Blind sanitising judged by the owner's verifier | Preliminary: fragile marks removed, robust marks survive |
 | [35-blind-stat-status.md](35-blind-stat-status.md) | Hypotheses scored; what is not done | Interim, no sealed evaluation yet |
+| [05-integrity-evaluation.md](05-integrity-evaluation.md) | How often do the integrity checks fire on unmodified models, and what do they miss? | Preliminary |
