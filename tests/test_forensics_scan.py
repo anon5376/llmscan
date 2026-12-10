@@ -72,7 +72,10 @@ class Scan(unittest.TestCase):
                 run("watermark.forensics.plant", model=str(self.src), out=str(marked), channel=ch, identifier="alice")
                 d = run("watermark.forensics.diff", models=[str(self.src), str(marked)])
                 self.assertFalse(d["identical"], ch)
-                self.assertEqual(d["evidence"]["verdict"], "watermark-evidence")
+                if ch == "timestamps":  # reported, but any copy changes them, so they are not evidence (review R4)
+                    self.assertEqual((d["environment_channels"], d["evidence"]["verdict"]), (["files.timestamps"], "no-evidence"))
+                else:
+                    self.assertEqual(d["evidence"]["verdict"], "watermark-evidence")
                 v = run("watermark.forensics.verify", a=str(self.src), b=str(marked), run="no")
                 # a new comment tag can change rendering, so without running the template it is not called identical
                 self.assertEqual(v["functionally_identical"], ch != "template_comment", (ch, v))

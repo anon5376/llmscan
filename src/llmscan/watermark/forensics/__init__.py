@@ -70,9 +70,15 @@ def diff_op(job: ops.Job, p: dict) -> dict:
     except (CheckpointError, OSError) as e:
         raise ops.OperationError(str(e)) from None
     d = _scan.diff_signatures(sigs)
-    ev = _scan.evidence([], {t: 1.0 for t in d["tensors"]}, d["channels"] + [f"tensor values: {t}" for t in d["tensors"][:20]])
+    distributed = [c for c in d["channels"] if c not in d["environment_channels"]]
+    ev = _scan.evidence([], {t: 1.0 for t in d["tensors"]}, distributed + [f"tensor values: {t}" for t in d["tensors"][:20]])
     if d["identical"]:
         ev.verdict, ev.findings = "no-evidence", ["every compared channel is byte-identical across the copies"]
+    elif not distributed and not d["tensors"]:
+        ev.verdict, ev.score = "no-evidence", 0.0
+    if d["environment_channels"]:
+        ev.findings.append("differs, but changes whenever a copy is made (cp -r, extraction, a second download), so it is not counted: "
+                           + ", ".join(d["environment_channels"]))
     return {"copies": len(paths), **d, "evidence": ev.to_dict()}
 
 
