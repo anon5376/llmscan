@@ -79,6 +79,27 @@ class Model:
         lp = torch.log_softmax(logits[0, :-1], -1).gather(-1, ids[0, 1:, None])[:, 0]
         return lp.cpu().numpy()
 
+    def score_tokens(self, ids: list[int], full: bool = False) -> dict[str, np.ndarray]:
+        """Score one token sequence: for each position after the first, the log-probability of the
+        actual token (`logprob`), the most likely token (`top1`), whether the logits were finite
+        (`finite`) and the largest |logit| (`max_abs_logit`). With `full`, also the whole
+        next-token log-probability rows (`logprobs`, float32, [len-1, vocab]). Peak memory beyond
+        the model is one [len, vocab] float32 block (two with `full`)."""
+        torch = _torch()
+        t = torch.tensor([list(ids)], dtype=torch.long, device=self.device)
+        with torch.no_grad():
+            logits = self.model(t).logits[0, :-1].float()
+            lp = torch.log_softmax(logits, -1)
+            out = {
+                "logprob": lp.gather(-1, t[0, 1:, None])[:, 0].cpu().numpy(),
+                "top1": logits.argmax(-1).cpu().numpy(),
+                "finite": np.asarray(bool(torch.isfinite(logits).all())),
+                "max_abs_logit": np.asarray(float(logits.abs().max()) if logits.numel() else 0.0),
+            }
+            if full:
+                out["logprobs"] = lp.cpu().numpy()
+        return out
+
     def module(self, name: str):
         return self.model.get_submodule(name)
 
