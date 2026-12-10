@@ -128,8 +128,8 @@ rows come from the second verifier version (see "Verifier corrections").
 | merge with a sibling fine-tune, 50% | 256, 15.626 | 256, 15.625 | 29843, 15.650 | 30, 3.0e6 | 10, 30, 14.446 |
 | FFN neuron permutation | 127, 19.994 | 256, 19.991 | 36027, 20.103 | 0, 19.982 | 10, 30, 15.057 |
 | fine-tune lr 2e-5 | 256, 14.127 | 256, 14.121 | 62001, 14.130 | 30, 14.117 | 10, 30, 13.924 |
-| fine-tune lr 1e-4 | 256, 14.211 | 256, 14.216 | 46996, 14.207 | 30, 14.207 | IF_FT_1E4 |
-| overwrite with a second key | 245, 19.995 | 141, 20.035 | 61755, 20.103 | not run | IF_OVERWRITE |
+| fine-tune lr 1e-4 | 256, 14.211 | 256, 14.216 | 46996, 14.207 | 30, 14.207 | 10, 30, 14.270 |
+| overwrite with a second key | 245, 19.995 | 141, 20.035 | 61755, 20.103 | not run | 10, 30, 14.216 |
 
 Verifier p-values: 256/256 gives 8.6e-78; 182/256 gives 5.6e-12; 173/256 gives 9.6e-9;
 245/256 gives 5.6e-59; 141/256 gives 0.059; `invariants` 30/30 gives 5.7e-73. Wrong-key p-values
@@ -138,7 +138,26 @@ are 0.17, 0.33, 0.075 and 0.11.
 Train-time `uchida` (the paper's regularizer added to the language-model loss, lambda 0.01, 200
 steps, lr 2e-5): 208/256 after embedding (PPL 14.511), 207 after int8, 205 after int4, 210 after
 20% pruning, 204 after 50% pruning, 166 after a 50% merge with base, 133 after a 90% merge, 123
-after permutation, 208 and 207 after the two fine-tunes, UCHIDA_TRAIN_OVERWRITE after overwriting.
+after permutation, 208 and 207 after the two fine-tunes, 204 after overwriting with a second key.
+
+Train-time `greedy_residuals` (alternating task and hinge steps, mu 0.1, hinge weight 0.01, 200
+steps): 120/256 after embedding (clean model 114/256, PPL 14.506). The mark did not embed; the
+robustness suite was stopped after this row.
+
+### Second architecture (GPT-NeoX)
+
+`EleutherAI/pythia-70m`, revision `a39f36b100fe8a5377810d56c3f4789b9c53ac42`, default options,
+same key. Embed, verify and perplexity only; no robustness suite. Clean PPL 68.618.
+
+| scheme | verifier | PPL |
+|---|---|---|
+| `uchida` | 256/256 | 68.618 |
+| `greedy_residuals` | 256/256 | 73.237 |
+| `emmark` | 7200/7200 | 69.194 |
+| `invariants` | 6/6, then 0/6 after `permute` | 68.619, 68.619 |
+
+[Negative] The default `greedy_residuals` strength costs 6.7% PPL on this model against 0.05% on
+SmolLM2-135M, so P1 does not transfer across models at fixed settings.
 
 ### Predictions against results
 
@@ -163,7 +182,8 @@ after permutation, 208 and 207 after the two fine-tunes, UCHIDA_TRAIN_OVERWRITE 
   99.8-100% and takes PPL from 20 to about 1200.
 - **P6, partly refuted.** [Reproduced] `uchida`, `greedy_residuals` and `invariants` keep full
   payload at both learning rates. [Negative] `emmark` keeps 98.4% at lr 2e-5 (predicted below
-  90%) and 74.6% at lr 1e-4. `instructional` keeps 10/10 at lr 2e-5; lr 1e-4: IF_FT_1E4_TEXT
+  90%) and 74.6% at lr 1e-4. `instructional` keeps 10/10 at lr 2e-5 and at lr 1e-4
+  (predicted below 50%).
 - **P7, partly refuted.** [Reproduced] `uchida` and `greedy_residuals` keep 256/256 at a 50%
   merge and 71% / 68% at 90% base, where PPL is back to the clean value and the verifier still
   rejects chance. Merging an `invariants` model with its unpermuted base gives PPL 3.9e6, and
@@ -203,7 +223,8 @@ Each is [Negative] and [Preliminary]: one small model, with the deviations liste
    same tensor the first mark falls to chance. Deviation: no task loss during embedding.
 4. **Train-time Uchida at fine-tuning scale.** 200 steps at lambda 0.01 embed 208 of 256 bits.
    The paper trains from scratch or fine-tunes for many epochs; a short fine-tune of a
-   pretrained LLM is not enough at this lambda.
+   pretrained LLM is not enough at this lambda. Train-time greedy residuals embed nothing
+   (120/256) under the same budget.
 5. **EmMark's threat model (Zhang and Koushanfar 2024, section 3 and 5).** The paper states that
    pruning and fine-tuning attacks "cannot be applied" to a quantized model and tests only
    overwriting, re-watermarking and forging. A holder of the weights can dequantize and do
