@@ -1,0 +1,112 @@
+# 25. Numerical checks of the predictions in file 24
+
+Run after file 24 was committed (`e6c4188`). Thresholds were not changed afterwards; where a
+prediction failed as registered, it is recorded as failed and the reason is given.
+Every row is Preliminary (one team, three models, seeds 0-2) unless marked otherwise.
+
+## Setup
+
+| | |
+|---|---|
+| Hardware | 8 CPUs, 31 GiB RAM, no GPU |
+| Software | Python 3.11.18, NumPy 2.4.6, Torch 2.15.0+cpu, Transformers 5.27.0 |
+| SmolLM2 | `HuggingFaceTB/SmolLM2-135M` @ `93efa2f097d58c2a74874c7e644dbc9b0cee75a2` (BF16) |
+| Qwen | `Qwen/Qwen2.5-0.5B` @ `060db6499f32faf8b98477b0a26969ef7d8b9987` (BF16) |
+| Pythia | `EleutherAI/pythia-70m` @ `a39f36b100fe8a5377810d56c3f4789b9c53ac42` (F16) |
+
+`$M` is the snapshot directory, e.g.
+`~/.cache/huggingface/hub/models--Qwen--Qwen2.5-0.5B/snapshots/060db6…`.
+
+```
+llmscan run watermark.theory_channels model=$M tensors=true     # P1
+llmscan run watermark.theory_checks   model=$M seed=0           # P2-P9, P11 (seeds 0, 1, 2)
+llmscan run watermark.theory_leak     model=$M                  # P3, P10 (needs the runtime extra)
+llmscan run watermark.theory_symmetries model=$M                # P12 (needs the runtime extra)
+llmscan run watermark.theory_bounds   quantity=spread_spectrum n=1e8 eps_over_sigma=1e-3
+```
+
+| Operation | Peak memory by design | Measured peak RSS / wall time |
+|---|---|---|
+| `theory_bounds` | O(1) | - |
+| `theory_channels` | 1 MiB read buffer plus counters | not measured separately |
+| `theory_checks` | a few float32/float64 copies of the largest sampled matrix (the embedding is only streamed) | SmolLM2 0.83 GiB / 14 s; Pythia 0.76 GiB / 11 s; Qwen 3.84 GiB / 51 s |
+| `theory_symmetries` | the float32 model plus one layer copy | SmolLM2 1.93 GiB; Qwen 2.15 GiB |
+| `theory_leak` | the float32 model plus one copy of its weight matrices | 6.46 GiB on Qwen |
+
+`theory_checks` is not out-of-core for a single matrix: its SVD and Gram steps hold one matrix
+in RAM. It samples at most `sample` matrices per kind and never loads the whole checkpoint.
+
+## Results
+
+| # | Registered outcome | SmolLM2 | Qwen | Pythia | Status |
+|---|---|---|---|---|---|
+| P1 | low bit uniform in ≥ 95% of large tensors | pass: 211/211, LSB fraction 0.4954-0.5023 | **fail: 0/169**, median LSB fraction 0.4288 | pass: 26/26, 0.4983-0.5015 | Negative as a universal claim |
+| P2 synthetic | power within 3 s.e.; α+β ≥ 0.91 at c = 0.5 | pass (host-independent): power 0.0695/0.1735/0.884 against 0.071/0.174/0.882 at c = 0.5/1/2; observed α+β 0.99 | same | same | Reproduced (textbook) |
+| P2 real | shift < 5% of natural spread; 0 informed bit errors | pass: ≤ 0.5% rms, ≤ 1.3% kurtosis, 0 errors | pass: ≤ 0.3%, ≤ 1.5%, 0 errors | pass: ≤ 0.3%, ≤ 0.5%, 0 errors | Preliminary |
+| P3 decoding | bit error = Q(ε√n_b/σ_a) within 3 s.e. | pass | pass | pass | Preliminary |
+| P3 cost | mark < 0.01 nats, erasing noise > 2 nats | pass: −0.0003 against +23.9 | pass: −0.0003 against +25.2 | not run | Preliminary |
+| P4a | deterministic rounding error = ½(1−ε/Δ)^{n_b} | **fail**: 0.209 against 0.183 (n_b = 100) | **fail**: 0.144 against 0.183 | pass: 0.16 against 0.183, inside 3 s.e. only at this sample size | Negative |
+| P4b | dither ≥ 10× worse | pass in all rows | pass | pass | Preliminary |
+| P4c | sub-half-ulp F32 mark removed by casting to BF16 | pass: 0 of 884,736 differ | pass numerically: 2-5 of 4,358,144 differ, all `+0 → −0` | not applicable (F16) | Preliminary |
+| P5 Gaussian | separation at the threshold ± 20% | **fail** | **fail** | **fail** | Negative (criterion was wrong) |
+| P5 real | spike not top in ≥ 90% of matrices | **fail: 6/7 = 86%** | pass: 8/8 | pass: 6/6 | Preliminary |
+| P6 | s_min ≥ 0.9 × bound in every trial | pass, 18 trials, min ratio 1.11 | pass, 15, 1.23 | pass, 15, 1.03 | Preliminary |
+| P7 | gauge std < 0.5 in ≥ 90% of layers | pass: median 0.046, all layers | pass: median 0.047, all layers | not applicable (no SwiGLU) | Preliminary |
+| P8 | CV of embedding column norms falls ≥ 2× under rotation | **fail: 1.63-1.72×** | **fail: 1.35-1.37×** | **fail: 1.70-1.81×** | Negative at the registered threshold |
+| P9 | all neurons matched; 0 errors aligned; 40-60% unaligned | 100% matched, 0 errors; unaligned 66%, 56%, 53% (**seed 0 outside the band**) | pass: 42%, 53%, 50% | not applicable | Preliminary |
+| P10 | slope in [1.7, 2.3]; KL < 1e-4 at 1e-3 rms | slope 1.89; **KL 1.06e-4, fail** | slope 2.00; KL 3.3e-5, pass | not run | Preliminary |
+| P11 | depth trend in ≥ half of tensor kinds | pass: 7/7 | pass: 7/7 | pass: 4/4 | Preliminary |
+| P12 | each symmetry moves logits < 1e-3 | pass: ≤ 1.8e-4 (logit scale 35) | pass: ≤ 9.3e-5 (scale 27) | not run | Preliminary |
+
+## What the failures mean
+
+**P1 (Negative).** Qwen2.5-0.5B's lowest BF16 mantissa bit is 1 in about 43% of elements of every
+large tensor (z-scores in the hundreds to 1e5). The premise "clean weights were cast from wider
+floats, so the lowest stored bit is uniform" is false for this release. Consequences:
+Corollary 21.2c gives no hidden capacity there by the uniform argument; an encrypted LSB
+payload would *raise* the bit towards 0.5 and so would be visible against same-pipeline peers,
+but a blind analyst without such peers cannot tell "pipeline bias" from "mark".
+`theory_channels` therefore returns `insufficient-evidence` for all three models, for opposite
+reasons: uniform bits could hide 1.3e8 (SmolLM2) and 7.0e7 (Pythia) payload bits; Qwen's bits
+violate the null for the whole file. The cause of Qwen's bias was not established.
+
+**P4a (Negative).** The formula assumes hosts are uniform inside each quantization cell. At
+Δ = rms/16 the measured rate of marked elements crossing a rounding boundary was 0.0087
+(SmolLM2), 0.0123 (Qwen), 0.011 (Pythia) against the assumed 0.0100. Substituting the measured
+rate reproduces the observed error (0.208 against 0.209; 0.145 against 0.144). Proposition 23.4
+holds with the crossing rate as a measured quantity, not as ε/Δ; file 23 should be read that way.
+
+**P5 (Negative).** On the Gaussian matrix the singular value follows the spiked-model formula
+within 3% in most runs, and the singular vector starts to align at 0.8-1.5× the threshold, but
+`s1/s2 > 1.1` is first reached at 1.5-2×. The registered criterion confused the transition
+with a 10% gap; the transition location is supported, the criterion is not. On trained
+matrices the top singular value is 1.1-8.8× the Gaussian edge and 15-57 singular values exceed
+a spike at twice the threshold; the spike was top-ranked in one SmolLM2 matrix of seven, the
+one whose spectrum is nearly Gaussian (1.11× the edge).
+
+**P8 (Negative at 2×).** A random rotation lowers the spread of embedding column norms by
+1.35-1.81×, and the max/median column norm from 6.3 to 2.7 (SmolLM2) and 3.1 to 1.6-2.0 (Qwen).
+The basis is privileged, but less sharply than registered; on Pythia max/median is 1.05 before
+and 1.08 after, so this statistic sees nothing there.
+
+**P9 (band too narrow).** With 64 bits, chance agreement has standard deviation 6.25 points, so
+a 40-60% band fails by chance in about 11% of runs. The 66% on SmolLM2 seed 0 is 2.5 s.d.; the
+other five runs are inside. The band was mis-specified; the alignment claim itself held in all
+six runs.
+
+**P10.** SmolLM2 leaks 1.06e-4 nats per token at ε = 1e-3 rms, so a 64-bit identity needs
+about 2.0e5 sampled tokens, not the 4e5 registered. Qwen needs about 6.4e5. Both were measured
+on one fixed 1,024-token passage.
+
+## What these checks do not show
+
+- All marks here were embedded by this team with known keys. Nothing here is a blind result;
+  blind detection is tested by the sealed evaluation (P13-P18).
+- "NLL" is on one built-in passage. It is not a capability benchmark.
+- No removal claim is made. P3 measures what blind noise *costs*; it does not show any mark
+  removed from any third-party scheme.
+- Pythia was not run through the runtime operations; GGUF and integer-quantized files are not
+  supported by `theory_channels` (float formats only).
+
+Independent challenges to this file are in `REVIEW-proofs.md`, `REDTEAM.md` and
+`REPLICATION.md` (child sessions; see the report).

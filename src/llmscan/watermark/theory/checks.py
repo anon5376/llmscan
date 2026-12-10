@@ -223,7 +223,9 @@ def requantization(ckpt, t, seed: int = 0) -> dict:
         clean = (w32.view(np.uint32) >> 16).astype(np.uint16)
         changed = int(np.count_nonzero(marked != w32))
         out["source_grid_snap"] = {"marked_elements": changed, "elements": int(w32.size),
-                                   "elements_differing_after_cast_back": int(np.count_nonzero(back != clean))}
+                                   "elements_differing_after_cast_back": int(np.count_nonzero(back != clean)),
+                                   # +0 marked downwards comes back as -0: equal as a number, not as bytes
+                                   "of_which_only_sign_of_zero": int(np.count_nonzero((back != clean) & ((back | clean) & 0x7FFF == 0)))}
         ok &= out["source_grid_snap"]["elements_differing_after_cast_back"] == 0 and changed > 0.9 * w32.size
     out["pass"] = bool(ok)
     return out
