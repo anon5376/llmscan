@@ -23,7 +23,7 @@ from llmscan.safetensors_io import DTYPE_BYTES, FLOAT_DTYPES
 from llmscan.watermark import Evidence
 from llmscan.watermark.theory import bounds
 
-VERSION = "1"
+VERSION = "2"
 PLANES = 4
 Z_LIMIT = 4.0
 _WORD = {"BF16": "<u2", "F16": "<u2", "F32": "<u4", "F64": "<u8"}
@@ -33,16 +33,19 @@ def tensor_channels(ckpt, name: str) -> dict:
     t = ckpt.tensors[name]
     width = DTYPE_BYTES[t.dtype]
     ones = np.zeros(PLANES, np.int64)
-    count = lag = zero_low16 = zero_low13 = 0
+    count = lag = zero_low16 = zero_low13 = zeros = negative_zeros = 0
     hist = np.zeros(256, np.int64)
     distinct: set | None = set()
     previous = None
     for raw in ckpt.iter_bytes(name, chunk=(1 << 20)):
         words = np.frombuffer(raw, dtype=_WORD[t.dtype])
         if distinct is not None:
-            distinct.update(np.unique(words[:65536]).tolist())
+            distinct.update(np.unique(words).tolist())  # every word: off-grid values anywhere must count
             if len(distinct) > (256 if width == 2 else 4096):  # 16-bit floats have few values anyway
                 distinct = None
+        top = np.array(1, words.dtype) << np.array(8 * width - 1, words.dtype)
+        negative_zeros += int(np.count_nonzero(words == top))
+        zeros += int(np.count_nonzero(words == 0))
         words = words[(words << 1) != 0] if t.dtype != "F64" else words[(words << np.uint64(1)) != 0]  # drop +-0
         if not words.size:
             continue
@@ -58,7 +61,8 @@ def tensor_channels(ckpt, name: str) -> dict:
             zero_low16 += int(np.count_nonzero((words & 0xFFFF) == 0))
             zero_low13 += int(np.count_nonzero((words & 0x1FFF) == 0))  # F16 has 10 mantissa bits: 13 spare in F32
         count += words.size
-    out = {"name": name, "dtype": t.dtype, "elements": t.numel, "nonzero": count}
+    out = {"name": name, "dtype": t.dtype, "elements": t.numel, "nonzero": count,
+           "positive_zeros": zeros, "negative_zeros": negative_zeros}
     if count < 1000:
         return out | {"channel": "too-small", "score": 0.0}
     z = [(2 * int(o) - count) / math.sqrt(count) for o in ones]
@@ -104,6 +108,7 @@ def survey(ckpt, job=None, min_elements: int = 100_000) -> dict:
     large = [r for r in rows if r["elements"] >= min_elements and r["channel"] != "too-small"]
     counts = {c: sum(r["channel"] == c for r in large) for c in ("uniform", "deterministic", "structured")}
     structured = [r for r in large if r["channel"] == "structured"]
+    off_grid = [r for r in rows if r.get("elements_using_low16") or r.get("elements_using_low13")]
     # One tensor in ~16 000 crosses |z| >= 4 by chance on each of three statistics.
     expected = len(large) * 3 * 2 * bounds.q(Z_LIMIT)
     capacity = sum(r.get("undetectable_capacity_bits", 0) for r in rows)
@@ -111,9 +116,17 @@ def survey(ckpt, job=None, min_elements: int = 100_000) -> dict:
     # a minority of tensors, while most are uniform, is evidence; structure shared by most tensors is a
     # property of the pipeline that produced the file, and this method cannot tell which pipeline.
     minority = max(3.0, 10 * expected) < len(structured) < 0.5 * len(large) and counts["uniform"] > 0.5 * len(large)
-    verdict = "watermark-evidence" if minority else "insufficient-evidence"
-    findings = [f"{counts['uniform']} of {len(large)} large tensors have a uniform lowest mantissa bit; "
-                f"{capacity} bits could be hidden there with no statistical trace (Corollary 21.2c)."]
+    verdict = "watermark-evidence" if minority or off_grid else "insufficient-evidence"
+    findings = [f"{counts['uniform']} of {len(large)} large tensors have a lowest mantissa bit that passes this "
+                f"operation's bias, lag-1 and byte tests; up to {capacity} bits could be hidden there without "
+                "failing them (Corollary 21.2c). Sharper tests of cast weights exist (file 27), so this is an "
+                "upper bound on capacity for this detector, not for every detector."]
+    if off_grid:
+        findings.append(f"{len(off_grid)} tensors are upcasts from a 16-bit float except for "
+                        f"{sum(r.get('elements_using_low16', 0) + r.get('elements_using_low13', 0) for r in off_grid)} "
+                        "elements that use the spare low bits. A plain upcast cannot produce these (22.1); an edit "
+                        "made in float32 after the upcast can, whether or not it is a mark: "
+                        + ", ".join(r["name"] for r in off_grid[:5]) + ("..." if len(off_grid) > 5 else ""))
     if counts["deterministic"]:
         findings.append(f"{counts['deterministic']} large tensors sit on a deterministic grid; any mark below "
                         "half a step there would be visible and is removable by snapping (22.1, 23.4a).")
@@ -127,13 +140,16 @@ def survey(ckpt, job=None, min_elements: int = 100_000) -> dict:
     evidence = Evidence(
         method="theory.channels", version=VERSION, verdict=verdict,
         score=float(max((r["score"] for r in large), default=0.0)),
-        localization={r["name"]: r["score"] for r in structured},
+        localization={r["name"]: r["score"] for r in (structured if minority or not off_grid else off_grid)},
         findings=findings,
         alternatives=["mixed-precision or re-saved checkpoints", "merged or post-processed weights",
                       "tensors whose values are structurally constrained (norm gains, buffers)",
-                      "rounding-mode artifacts of the exporting framework"],
+                      "rounding-mode artifacts of the exporting framework",
+                      "a few values edited in float32 after an upcast (fine-tuning, patching)"],
         assumptions=["clean weights were cast from wider floats, so their lowest stored bit is uniform",
-                     "a uniform channel is compatible with an encrypted payload: this method cannot return no-evidence"],
+                     "a uniform channel is compatible with an encrypted payload: this method cannot return no-evidence",
+                     "only bit plane 0 at lag 1 is scored; bit planes 1-3, longer lags, gauge statistics and the "
+                     "sign of zero are reported or ignored, not tested"],
     )
     return {"evidence": evidence.to_dict(), "large_tensors": len(large), "channels": counts,
             "undetectable_capacity_bits": capacity, "expected_false_structured": expected,

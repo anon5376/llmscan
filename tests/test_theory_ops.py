@@ -84,6 +84,26 @@ class Channels(unittest.TestCase):
         self.assertEqual(by["up"]["channel"], "deterministic")
         self.assertEqual(by["used"]["channel"], "structured")
         self.assertEqual(by["used"]["elements_using_low16"], 50)
+        self.assertEqual(r["evidence"]["verdict"], "watermark-evidence")  # a plain upcast cannot do this
+        self.assertEqual(set(r["evidence"]["localization"]), {"used"})
+
+    def test_off_grid_values_anywhere_break_a_codebook(self):
+        grid = self.rng.normal(0, 0.02, 16).astype(np.float32)
+        x = grid[self.rng.integers(0, 16, 400_000)]
+        y = x.copy()
+        y[300_000:300_300] = self.rng.normal(0, 0.02, 300).astype(np.float32)  # far from the start of any chunk
+        r = self.survey({"grid": ("F32", x), "marked": ("F32", y)})
+        by = {t["name"]: t for t in r["tensors"]}
+        self.assertEqual(by["grid"]["channel"], "deterministic")
+        self.assertEqual(by["grid"]["few_distinct_values"], 16)
+        self.assertEqual(by["marked"]["few_distinct_values"], 316)
+
+    def test_signed_zeros_are_counted(self):
+        x = self.gauss()
+        x[:7] = 0.0
+        x[7:10] = -0.0
+        t = self.survey({"w": ("BF16", x)})["tensors"][0]
+        self.assertEqual((t["positive_zeros"], t["negative_zeros"]), (7, 3))
 
     def test_f16_upcast_has_13_spare_bits_and_is_deterministic(self):
         x = self.rng.normal(0, 0.02, 40_000).astype(np.float16).astype(np.float32)

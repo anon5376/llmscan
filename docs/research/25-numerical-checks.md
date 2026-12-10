@@ -28,7 +28,7 @@ llmscan run watermark.theory_bounds   parameters=1e8 amplitude=1e-3 noise=0.5
 | Operation | Peak memory by design | Measured peak RSS / wall time |
 |---|---|---|
 | `theory_bounds` | O(1) | - |
-| `theory_channels` | 1 MiB read buffer plus counters | SmolLM2 40 MiB / 1.1 s; Qwen 40 MiB / 2.1 s |
+| `theory_channels` | 1 MiB read buffer plus counters | SmolLM2 40 MiB / 2.7 s; Qwen 40 MiB / 3.9 s; Pythia 41 MiB / 1.0 s |
 | `theory_checks` | a few float32/float64 copies of the largest sampled matrix (the embedding is only streamed) | SmolLM2 0.83 GiB / 14 s; Pythia 0.76 GiB / 11 s; Qwen 3.84 GiB / 51 s |
 | `theory_symmetries` | the float32 model plus one layer copy | SmolLM2 1.93 GiB; Qwen 2.15 GiB |
 | `theory_leak` | the float32 model plus one copy of its weight matrices | 6.46 GiB on Qwen |
@@ -119,6 +119,26 @@ average of `KL(clean ‖ marked)`, not the maximum divergence to the mixture tha
 Either way the token counts are far below what a useful student needs, so 23.6 gives no removal
 guarantee in practice (file 26 §2).
 
+## What the red team found (file 27, Preliminary, not rerun by this team)
+
+- **P2 is false for one realistic embedder.** A constant-amplitude ±ε mark added to the
+  already-stored 16-bit values is flagged by a per-binade low-bit parity test in 211/211 SmolLM2
+  and 26/26 Pythia tensors at ε = 0.5 and 0.1 × n^(-1/4)·rms, with 2/211 and 0/26 false
+  positives. Theorem 21.3 is not contradicted: its Gaussian model has no storage grid. A mark
+  made on a wider master before export, or with Gaussian amplitudes, was not detected
+  (AUC 0.39-0.56 for moment, zero-dip and row/column tests).
+- **P1 passes its registered test on SmolLM2 and Pythia, but the low bit is not uniform.** Cast
+  weights have a narrower rounding cell at powers of two and a density slope inside each binade.
+  A test built on these flags full-rate LSB replacement of ciphertext in 211/211, 169/169 and
+  20/20 decidable tensors with 0/400 false positives; half-rate 116/211, 3/169, 11/20. LSB
+  matching evades it. So the capacity reported by `theory_channels` is an upper bound for that
+  operation's tests only, and the premise of Corollary 21.2c fails for plain replacement.
+- **P5 confirmed.** Three spectral and cross-layer detectors had no power at 0.8× and 2× the
+  threshold; at 4× the best AUC was 0.82 with at most 5% power at a 1% threshold.
+- On Qwen, one marked tensor among clean peers is flagged in 164-168 of 168 cases at 1/168 false
+  positives, because any dense perturbation erases the file-wide low-bit bias. This needs clean
+  peers; a mark on every tensor is not flagged.
+
 ## What these checks do not show
 
 - All marks here were embedded by this team with known keys. Nothing here is a blind result;
@@ -129,5 +149,5 @@ guarantee in practice (file 26 §2).
 - Pythia was not run through the runtime operations; GGUF and integer-quantized files are not
   supported by `theory_channels` (float formats only).
 
-Independent challenges to this file are in `REVIEW-proofs.md`, `REDTEAM.md` and
-`REPLICATION.md` (child sessions; see the report).
+Independent challenges to this file are in files 26 (proof review), 27 (red team) and 28
+(held-out replication).
