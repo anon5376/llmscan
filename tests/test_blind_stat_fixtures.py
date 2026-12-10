@@ -144,7 +144,7 @@ class DetectTests(BlindStatCase):
         make_model(p, "F32")
         ev, a = detect(str(p), spectral=False)
         self.assertEqual(ev.verdict, "insufficient-evidence")
-        self.assertEqual(a["coded"], 0)
+        self.assertEqual(a["tested"], 0)
 
     def test_post_rounding_edit_is_insufficient_not_evidence(self):
         p = self.tmp / "mixed.safetensors"
