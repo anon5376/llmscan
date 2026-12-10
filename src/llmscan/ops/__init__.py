@@ -24,6 +24,7 @@ from typing import Any, Callable
 # Modules that register operations. Each team appends its module here; nothing else is shared.
 MODULES = [
     "llmscan.ops.inspect",
+    "llmscan.patch.operations",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}
