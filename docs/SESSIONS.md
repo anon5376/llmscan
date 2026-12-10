@@ -9,7 +9,7 @@ verified before its work was merged.
 | Reversible patches and history | c00b6d4e47314233b6251005624c199b | `toolkit/patch` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 | G1 modification and ablation | 7229eb35cb964d6cb0d3f0093885db0f | `toolkit/modify` | running | |
 | G2 merge, prune, compress | b7aaca04f7ec4c82aad632ac47816f85 | `toolkit/merge` | running | |
-| H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | running | |
+| H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | J evaluation | a2de0d30fa544d0fa0ae79b590798f97 | `toolkit/eval` | running | |
 | I integrity and forensics | 66686a1246a1416d9b9ea774ef07cd7b | `toolkit/integrity` | running | |
 | B watermark literature and baselines | 742487aefdb54d32b0af3a457d7a75a0 | `toolkit/wmlit` | running | |
@@ -19,7 +19,7 @@ verified before its work was merged.
 | D2 blind detection, functional | abef2df55fb34b67be293a497cb6dc8e | `toolkit/blind-func` | running | |
 | D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | running | |
 | C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | running | |
-| M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | running | |
+| M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | N desktop app | 52a0c87ddb0349669711e71acfb1e548 | `toolkit/app` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 
 Not yet started: macOS, Windows and Linux packaging (O, P, Q); independent code review (R);
