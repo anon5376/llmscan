@@ -29,18 +29,21 @@ A transformer's function is unchanged by permuting MLP neurons, permuting attent
 rotating Q/K within a head pair, and, for homogeneous activations, reciprocal scaling (Hecht-Nielsen
 1990; Entezari et al. 2022; Ainsworth et al. 2023, "Git Re-Basin"). Training has no preferred
 neuron order, so `P` is invariant under permutation. A mark that encodes bits in the *order* of
-neurons maps `P` onto itself: `Q = P` exactly. Our `perm` fixture stores 64 bits this way; every
+neurons maps `P` onto itself: `Q = P` exactly, provided the order written is uniformly
+distributed and independent of the weights given no key (file 90 §4: an order that is a function
+of the weights, such as a sorted order, is visible; so is the canonical form of L3). Our `perm` fixture stores 64 bits this way; every
 statistic of ours is identical before and after (file 41, E3), as L1 requires.
 Capacity is large: `log2(n!)` bits per layer of `n` neurons (about 14,000 bits for n = 1536).
 
-**L3. A `TV = 0` mark that lives only in the gauge is removable without detecting it. (Original;
-reproduced on fixtures only, file 41 E4)**
+**L3. A `TV = 0` mark that lives only in the gauge is removable without detecting it. (Preliminary;
+the author's own fixtures only, file 41 E4. Was labelled Original; that label needs reproduction by
+another session, `README.md`, and the review in file 90 did not rerun E4)**
 Mapping the checkpoint to a canonical representative of its symmetry orbit destroys every bit
 stored in the orbit position and leaves the function unchanged. Detection and removal are therefore
 separate problems: removal can succeed where detection is impossible. The catch is L4.
 
-**L4. Removal from the gauge defeats only verifiers that read positions. (Original; reproduced on
-fixtures only)**
+**L4. Removal from the gauge defeats only verifiers that read positions. (Preliminary; the author's own
+fixtures only. Was labelled Original, see L3)**
 An owner who keeps `theta0` can re-align a canonicalized copy by weight matching and read the
 mark again if any of it lives in the *values* rather than their order. After
 `watermark.canonicalize`, our positional Uchida and spread-spectrum verifiers fall to chance (BER
@@ -83,7 +86,7 @@ negative examples is invisible to the same probe that finds the naive one (file 
 
 | Situation | Detect | Locate | Remove |
 |---|---|---|---|
-| Mark in neuron/head order | impossible (L2) | impossible | yes vs positional verifiers, no vs aligning owners (L3, L4) |
+| Mark in neuron/head order, keyed and independent of the weights | impossible (L2) | impossible | yes vs positional verifiers, no vs aligning owners (L3, L4) |
 | Mark in MLP scale gauge, larger than ~3x the layer's natural spread on >= 2% of neurons | yes | to the layer and neurons | yes, same caveat |
 | Mark in MLP scale gauge, smaller or on few neurons | no | no | yes, same caveat |
 | Values written to unreachable embedding rows, unlike the other unreachable rows | yes when >= 8 such rows exist | to the row | not implemented; resetting rows is the obvious edit |
