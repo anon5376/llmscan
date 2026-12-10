@@ -93,6 +93,15 @@ def _rank(args, rows, out: Path, delta_csv: Path | None = None, directions=None,
 
 
 def main(argv: list[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else argv
+    if args and not args[0].startswith("-"):
+        from llmscan import commands
+
+        return commands.main(args)
+    return scan_main(argv)
+
+
+def scan_main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="llmscan",
         description="Diff a suspect model against the base it claims to come from, one tensor at a time.",

@@ -14,5 +14,8 @@ dependencies = [
     "matplotlib>=3.7",
 ]
 
+[project.optional-dependencies]
+runtime = ["torch>=2.2", "transformers>=4.44", "safetensors>=0.4"]
+
 [project.scripts]
 llmscan = "llmscan.cli:main"

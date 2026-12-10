@@ -1,0 +1,67 @@
+# Architecture
+
+llmscan is one backend. The Python API, the CLI and the desktop app are three views of one
+operation registry (`llmscan.ops`), so the same input gives the same result in all three.
+
+## Rules every module follows
+
+1. **Register, don't wire.** A capability reaches users by registering an operation
+   (`@ops.operation("<group>.<verb>", ...)`) in its own module and adding that module to
+   `ops.MODULES`. Front ends are never edited to add a capability.
+2. **Core stays light.** `import llmscan` and every read-only weight operation need only numpy.
+   Anything that runs a model (torch, transformers) is an optional extra, imported inside the
+   module that needs it, and declared in `Operation.requires`.
+3. **Never write to an input.** Operations with `writes=True` write new files through
+   `llmscan.atomic`, refuse an output path that resolves to an input, and support `dry_run`.
+4. **Bounded memory.** Process one tensor (or a bounded block of one) at a time through the
+   memory-mapped readers. State the peak in the docstring. No full-model copies.
+5. **Long work reports and stops.** Call `job.report(fraction, message)` between tensors; it
+   raises `ops.Cancelled` when the caller cancels. Resumable work keeps its state in `job.workdir`.
+6. **Results are JSON.** Return plain dicts/lists/numbers/strings. Large artifacts go to files and
+   the result names them.
+7. **Experimental until validated.** Research capabilities register with `experimental=True`
+   until an independent evaluation recorded in `docs/research/` supports them.
+8. **Evidence, not verdicts.** Integrity and watermark results give measurements, confidence and
+   alternative explanations. Nothing reports a model as guaranteed clean.
+
+## Modules and owners
+
+Each directory has one owning team; only the owner edits it. Shared files (`ops/__init__.py`
+beyond the `MODULES` line, `pyproject.toml`, `README.md`, `docs/ARCHITECTURE.md`, existing
+modules at the top of `src/llmscan/`) change only through the coordinator.
+
+| Path | Purpose | Operation groups |
+|---|---|---|
+| `src/llmscan/ops/` | registry contract (coordinator) | `inspect` |
+| `src/llmscan/*.py` (existing) | base-vs-suspect comparison engine; kept working | `compare` |
+| `src/llmscan/io/` | readers and streaming writers: safetensors, shards, HF dirs, GGUF, quantized | `convert`, `export` |
+| `src/llmscan/patch/` | hashing, reversible patches, recipes, history, rollback, export validation | `patch`, `history` |
+| `src/llmscan/modify/` | tensor edits, directional ablation, merge, prune, compress, restore | `modify`, `merge` |
+| `src/llmscan/runtime/` | optional torch runtime: load, generate, hooks, device selection | (library only) |
+| `src/llmscan/lab/` | Neuron Lab: activations, attention, interventions, steering vectors | `lab`, `steer` |
+| `src/llmscan/eval/` | evaluation suites, comparisons, regression detection | `eval` |
+| `src/llmscan/integrity/` | reference-based and reference-free forensic checks | `integrity` |
+| `src/llmscan/watermark/` | fixtures API, detectors, removal methods, evidence reports (experimental) | `watermark` |
+| `src/llmscan/app/` | local server over the registry, desktop window, packaging | (front end) |
+| `web/` | the single static UI the app serves | (front end) |
+| `docs/research/` | research journal, one file per question | |
+| `tests/` | `test_<module>_*.py`, owned with the module | |
+
+## Contracts between modules
+
+- **Reading:** `llmscan.checkpoint.open_checkpoint(path)` returns a `Checkpoint` (`.tensors`,
+  `.to_float32`, `.iter_bytes`, `.iter_values`, `.matrix_rows`).
+- **Writing:** `llmscan.io.write_like(source, out, edit)` streams an edited copy of a safetensors
+  checkpoint; `edit(name, info, source)` returns new values for a tensor or `None` to keep its
+  bytes. Every module that changes weights supplies an `edit` and never opens files for writing
+  itself. The io team extends the same call to GGUF and quantized formats.
+- **Changing weights:** modification code produces a *patch* (per-tensor new values or deltas plus
+  source and result hashes). `llmscan.patch` applies, inverts, records and verifies it. Modify,
+  lab (permanent steering), merge and watermark removal all emit patches rather than files.
+- **Running a model:** only `llmscan.runtime` imports torch. Lab and eval call it.
+- **Front ends:** `ops.all_operations()`, `Operation.describe()`, `ops.run(name, params, job)`.
+
+## Compatibility
+
+`llmscan --base B --suspect S` and its output files are unchanged. New work is reached through
+`llmscan <command>`.
