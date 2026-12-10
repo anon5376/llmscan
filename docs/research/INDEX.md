@@ -21,3 +21,4 @@
 | `10-watermark-literature.md` | What does the primary literature establish about weight watermarking, removal, steganalysis and testing? | Review; six papers read in full |
 | `11-baseline-scheme-reproductions.md` | Do published weight-watermarking claims hold on a small real LLM? | Preliminary; predictions registered before runs |
 | `12-gap-analysis.md` | Which problems are unresolved for the theory and original-research teams? | Open problems G1-G14 |
+| [40-blind-round-1.md](40-blind-round-1.md) | How do the frozen blind detectors and removers score on sealed, held-out checkpoints? | Negative; Preliminary (n = 28) |

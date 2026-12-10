@@ -161,9 +161,10 @@ def to_evidence(a: dict) -> Evidence:
     tests = max(1, 2 * a["tested"] + 2)
     fired = []
     if pooled >= PAIR_POOLED_Z:
+        rate = "not estimable" if a["pooled_rate"] is None else f"{a['pooled_rate']:.2f}"
         fired.append(pooled / PAIR_POOLED_Z)
         findings.append(f"adjacent float codes are evened out across the checkpoint: pooled pair z = {pooled:.1f} "
-                        f"(threshold {PAIR_POOLED_Z}), estimated share of overwritten low bits {a['pooled_rate']:.2f} "
+                        f"(threshold {PAIR_POOLED_Z}), estimated share of overwritten low bits {rate} "
                         "(a value far above 1 means values were moved between codes, not that bits were replaced)")
     if ev["pair"]:
         fired.append(max(ev["pair"].values()) / PAIR_TENSOR_Z)
