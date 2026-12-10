@@ -265,7 +265,7 @@ for strength in (1e-4, 1e-3, 1e-2, 1e-1, 0.5):
 ```
 
 P3: `llmscan run watermark.scheme_embed scheme=greedy_residuals model=models/SmolLM2-135M
-out=gr_mu01 key=team-b-public-key mu=0.1`, then `scheme_perplexity`.
+out=gr_mu01 key=team-b-public-key options='{"mu":0.1}'`, then `scheme_perplexity`.
 
 P10, column-mean statistic for every `down_proj`, on the clean and the marked checkpoint:
 
