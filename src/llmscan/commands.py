@@ -396,6 +396,9 @@ def execute(op: ops.Operation, args: argparse.Namespace, always_json: bool) -> i
         target = Path(g("result_file")).resolve()
         if any(p.type == "path" and validated.get(p.name) and Path(validated[p.name]).resolve() == target for p in op.params):
             raise ops.OperationError(f"--result-file {target} is also a parameter of the operation")
+        ops.refuse_output_on_inputs("--result-file", g("result_file"), [
+            validated[p.name] for p in op.params if p.type == "path" and validated.get(p.name)
+            and (p.name not in ops.OUTPUT_PARAMS or Path(validated[p.name]).exists())])
     if g("estimate"):
         emit(ops.estimate(op.name, values), as_json)
         return EXIT_OK

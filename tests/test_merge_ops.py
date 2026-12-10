@@ -291,6 +291,15 @@ class Prune(MergeCase):
         with self.assertRaises(ValueError):
             self.run_op("compress.prune", model=self.r, sparsity=0.5, method="wanda", dry_run=True)
 
+    def test_wanda_refuses_calibration_that_matches_no_tensor(self):
+        # review: norms named for another checkpoint (e.g. safetensors names against a GGUF) used to
+        # "succeed" and publish an unpruned copy
+        cal = self.d / "other.safetensors"
+        c.write_safetensors(cal, {"blk.0.attn_q.weight": np.ones(8, np.float32)})
+        with self.assertRaisesRegex(ValueError, "none of the selected tensors"):
+            self.run_op("compress.prune", model=self.r, sparsity=0.5, method="wanda", calibration=str(cal), out=self.out())
+        self.assertFalse(Path(self.out()).exists())
+
     def test_structured_mlp_zeroes_whole_neurons(self):
         res = self.run_op("compress.prune_structured", model=self.r, fraction=0.25, out=self.out())
         o = load(self.out())

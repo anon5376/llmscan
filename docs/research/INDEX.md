@@ -22,6 +22,7 @@
 | `11-baseline-scheme-reproductions.md` | Do published weight-watermarking claims hold on a small real LLM? | Preliminary; predictions registered before runs |
 | `12-gap-analysis.md` | Which problems are unresolved for the theory and original-research teams? | Open problems G1-G14 |
 | [40](40-blind-func-hypotheses.md) | Structural and functional blind tests: hypotheses written before code | Pre-registered |
+| [40-blind-round-1](40-blind-round-1.md) | How do the frozen blind detectors and removers score on sealed, held-out checkpoints? | Negative; Preliminary (n = 28) |
 | [41](41-blind-func-results.md) | Do the gauge, unreachable-row and attractor tests find own fixtures, and what do they flag on clean models? | Preliminary; gauge v1 and attractor v1 Negative on first held-out sets |
 | [42](42-blind-func-limits.md) | What can the structural tests not see? | Theory, Preliminary |
 | [50](50-blind-removal.md) | Which blind transformations remove which own fixtures, at what cost? | Preliminary (labels downgraded by file 90) |
