@@ -16,6 +16,13 @@ dependencies = [
 
 [project.optional-dependencies]
 runtime = ["torch>=2.2", "transformers>=4.44", "safetensors>=0.4"]
+app = ["pywebview>=5"]
 
 [project.scripts]
 llmscan = "llmscan.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llmscan"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"web" = "llmscan/app/web"
