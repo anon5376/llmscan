@@ -2,10 +2,11 @@
 
 For a gated MLP (SwiGLU), `up_i -> c up_i, down_:,i -> down_:,i / c` leaves the function unchanged.
 Gradient flow conserves |up_i|^2 - |down_:,i|^2 and weight decay shrinks it (Du et al. 2018;
-Kunin et al. 2021), so trained models sit near r_i = log|up_i| - log|down_:,i| = 0. Measured on
-public checkpoints (docs/research/41): per-layer |median r| < 0.17 and MAD 0.01-0.12, with the
-natural outliers concentrated among the weakest neurons. Information written into this gauge
-shows as (a) a layer whose median is far from 0, or (b) a population of neurons of ordinary
+Kunin et al. 2021), so within one layer trained neurons share nearly the same
+r_i = log|up_i| - log|down_:,i|. Measured on public checkpoints (docs/research/41): per-layer MAD
+0.01-0.12, natural outliers concentrated among the weakest neurons, and layer medians within 0.3
+of each other (the absolute level is family-specific: about 0 for Llama/Qwen, about +0.9 for Gemma 3). Information written into this gauge
+shows as (a) a layer whose median is far from the model's other layers, or (b) a population of neurons of ordinary
 strength displaced by a common amount (a bump in the tail of |r - median|).
 
 What this cannot see, by symmetry: permutations (natural order is exchangeable), and scale
@@ -21,10 +22,10 @@ from llmscan.watermark import Evidence
 from llmscan.watermark.blind_func.arch import Layout
 from llmscan.watermark.blind_func.stream import col_sq_norms, robust, row_sq_norms
 
-VERSION = "1"
+VERSION = "2"
 Z_OUT = 4.0
 # thresholds: set from the clean population in docs/research/41 (see calibration there)
-MEDIAN_LIMIT = 0.35
+MEDIAN_LIMIT = 0.5  # v2: measured from the model's own across-layer median, not from zero
 BAND_FRACTION_LIMIT = 0.15
 BUMP_LIMIT = 8.0
 BUMP_MIN_FRACTION = 0.02
@@ -68,12 +69,14 @@ def detect(ckpt: Checkpoint, lay: Layout | None, job=None, features_out: list | 
     assumptions = [
         "training with weight decay leaves gated-MLP neurons near |up_i| = |down_i|; measured on public "
         "Llama-layout checkpoints only",
-        "a mark is visible only if it moves a layer's median balance beyond %.2f or displaces neurons of "
-        "ordinary strength by a common amount several times the layer's natural spread" % MEDIAN_LIMIT,
+        "a mark is visible only if it moves one layer's median balance more than %.2f away from the model's "
+        "other layers, or displaces neurons of ordinary strength by a common amount several times the layer's "
+        "natural spread" % MEDIAN_LIMIT,
     ]
     alternatives = [
         "a training recipe without weight decay, or with per-matrix learning rates, can leave layers unbalanced",
         "post-training rescaling by a conversion or quantization tool",
+        "a merge that stacks layers from models trained with different recipes (seen: Aculi/Tinyllama-2B)",
         "pruned or dead neurons (excluded here by using neurons of median strength)",
     ]
     if lay is None or not lay.gated:
@@ -90,13 +93,16 @@ def detect(ckpt: Checkpoint, lay: Layout | None, job=None, features_out: list | 
         features_out.extend(feats)
     loc, findings = {}, []
     score = 0.0
+    centre = float(np.median([f["median"] for f in feats]))
     for f in feats:
-        s = max(abs(f["median"]) / MEDIAN_LIMIT, f["band_fraction"] / BAND_FRACTION_LIMIT, f["bump"] / BUMP_LIMIT)
+        f["median_offset"] = f["median"] - centre
+        s = max(abs(f["median_offset"]) / MEDIAN_LIMIT, f["band_fraction"] / BAND_FRACTION_LIMIT, f["bump"] / BUMP_LIMIT)
         score = max(score, s)
         names = lay.mlp(f["layer"])
         loc[names["up"]] = loc[names["down"]] = round(s, 4)
-        if abs(f["median"]) > MEDIAN_LIMIT:
-            findings.append(f"layer {f['layer']}: median log(|up|/|down|) = {f['median']:+.3f}; public checkpoints stay within +/-0.17")
+        if abs(f["median_offset"]) > MEDIAN_LIMIT:
+            findings.append(f"layer {f['layer']}: median log(|up|/|down|) = {f['median']:+.3f}, "
+                            f"{f['median_offset']:+.3f} from this model's other layers")
         if f["band_fraction"] > BAND_FRACTION_LIMIT:
             findings.append(f"layer {f['layer']}: {f['band_fraction']:.1%} of median-strength neurons are more than "
                             f"{Z_OUT:g} robust deviations from balance; public checkpoints stay below 8%")

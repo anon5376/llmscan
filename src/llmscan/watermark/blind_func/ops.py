@@ -33,6 +33,14 @@ def _root(path: str) -> str:
     return str(p if p.is_dir() else p.parent)
 
 
+def _guarded(method: str, fn) -> Evidence:
+    """A checkpoint the readers cannot decode (packed 4-bit, unknown dtype) is insufficient evidence, not an error."""
+    try:
+        return fn()
+    except CheckpointError as e:
+        return Evidence(method, "1", "insufficient-evidence", 0.0, findings=[f"cannot read the weights as floats: {e}"])
+
+
 def combine(parts: list[Evidence]) -> Evidence:
     """Any positive part gives watermark-evidence. no-evidence only if at least one part could test."""
     verdicts = [e.verdict for e in parts]
@@ -64,7 +72,7 @@ def combine(parts: list[Evidence]) -> Evidence:
 def blind_gauge(job: ops.Job, p: dict) -> dict:
     with _open(p["model"]) as ckpt:
         feats: list = []
-        ev = gauge.detect(ckpt, layout(ckpt), job, feats)
+        ev = _guarded("blind_func.gauge", lambda: gauge.detect(ckpt, layout(ckpt), job, feats))
         return {**asdict(ev), "layers": feats}
 
 
@@ -76,7 +84,7 @@ def blind_gauge(job: ops.Job, p: dict) -> dict:
 )
 def blind_inert(job: ops.Job, p: dict) -> dict:
     with _open(p["model"]) as ckpt:
-        return asdict(inert.detect(ckpt, _root(p["model"]), job))
+        return asdict(_guarded("blind_func.inert", lambda: inert.detect(ckpt, _root(p["model"]), job)))
 
 
 @ops.operation(
@@ -87,7 +95,8 @@ def blind_inert(job: ops.Job, p: dict) -> dict:
 )
 def blind_func_scan(job: ops.Job, p: dict) -> dict:
     with _open(p["model"]) as ckpt:
-        parts = [gauge.detect(ckpt, layout(ckpt), job), inert.detect(ckpt, _root(p["model"]), job)]
+        parts = [_guarded("blind_func.gauge", lambda: gauge.detect(ckpt, layout(ckpt), job)),
+                 _guarded("blind_func.inert", lambda: inert.detect(ckpt, _root(p["model"]), job))]
         return {**asdict(combine(parts)), "parts": [asdict(e) for e in parts]}
 
 
@@ -109,3 +118,24 @@ def canonicalize(job: ops.Job, p: dict) -> dict:
         edit = CanonicalEdit(ckpt, lay)
         return apply_edit(p["model"], p.get("out"), edit,
                           {"op": "watermark.canonicalize", "layout": lay.kind}, bool(p.get("dry_run")), job)
+
+
+@ops.operation(
+    "watermark.blind_attractor",
+    "Blind behavioural probe: do unrelated random prompts fall into one memorized continuation? "
+    "Loads the model. Peak memory: the model plus one batch of 64 prompts.",
+    [MODEL,
+     ops.Param("prompts", "int", "number of random prompts", default=512, minimum=1),
+     ops.Param("device", "str", "torch device", default="auto", advanced=True)],
+    experimental=True, requires=("torch", "transformers"),
+)
+def blind_attractor(job: ops.Job, p: dict) -> dict:
+    from llmscan import runtime
+    from llmscan.watermark.blind_func import attractor
+
+    try:
+        model = runtime.load(p["model"], device=p.get("device") or "auto")
+    except Exception as e:  # transformers raises many types for an unloadable directory
+        return asdict(Evidence("blind_func.attractor", attractor.VERSION, "insufficient-evidence", 0.0,
+                               findings=[f"the model could not be loaded for inference: {type(e).__name__}: {e}"[:300]]))
+    return asdict(attractor.detect(model, int(p.get("prompts") or 512), job))
