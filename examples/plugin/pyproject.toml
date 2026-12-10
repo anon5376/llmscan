@@ -1,0 +1,15 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llmscan-example-plugin"
+version = "0.1.0"
+description = "Worked example: a package that adds an operation to llmscan."
+requires-python = ">=3.11"
+dependencies = ["llmscan", "numpy>=1.24"]
+
+# This is the whole integration: llmscan imports the module named here, and the module
+# registers its operations with @ops.operation.
+[project.entry-points."llmscan.operations"]
+example = "llmscan_example_plugin.operations"
