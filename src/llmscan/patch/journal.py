@@ -180,7 +180,7 @@ def _size(path: Path) -> int:
 
 
 def find(path: Path) -> list[Path]:
-    path = Path(path)
+    path = Path(os.path.abspath(path))  # "." and "dir/" have no name to derive a job directory from
     if path.name.endswith(JOB_SUFFIX) and path.is_dir():
         return [path]
     if job_dir(path).is_dir():

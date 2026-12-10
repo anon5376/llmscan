@@ -480,7 +480,13 @@ class KilledProcess(Case):
         out = self.d / "export"
         self.interrupted(src, out)
         self.assertFalse(out.exists())
-        res = ops.run("patch.recover", {"path": str(self.d), "action": "clean"})
+        cwd = os.getcwd()
+        os.chdir(self.d)
+        try:
+            self.assertEqual(len(ops.run("patch.recover", {"path": "."})["jobs"]), 1)
+            res = ops.run("patch.recover", {"path": ".", "action": "clean"})
+        finally:
+            os.chdir(cwd)
         self.assertEqual([j["status"] for j in res["jobs"]], ["cleaned"])
         self.assertEqual(sorted(p.name for p in self.d.iterdir() if p.name not in ("home", "log.txt")), ["model"])
         self.assertEqual(tree(src), before)
