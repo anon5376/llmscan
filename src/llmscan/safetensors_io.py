@@ -27,6 +27,38 @@ FLOAT_DTYPES = {"F64": "<f8", "F32": "<f4", "F16": "<f2", "BF16": None}  # BF16 
 VALUE_CHUNK = 1 << 14  # 128 KiB per decoded float64 array during mixed-dtype comparison
 MAX_OPEN_MAPS = 4  # per checkpoint; each mmap holds a file descriptor, and sharded models have hundreds of files
 MAX_HEADER_BYTES = 16 * 1024 * 1024
+FLOAT32_CHUNK = 1 << 22  # values per piece when a tensor is streamed as float32 (16 MiB)
+
+
+def _fp8_table(exp_bits: int, man_bits: int, ieee: bool) -> np.ndarray:
+    """The float32 value of each of the 256 codes of an 8-bit float (sign, exponent, mantissa).
+
+    `ieee` formats (E5M2) reserve the top exponent for infinity and NaN. E4M3 uses it for
+    ordinary values and has no infinity; only the all-ones magnitude is NaN."""
+    codes = np.arange(256)
+    sign = np.where(codes >> 7, -1.0, 1.0)
+    exp = (codes >> man_bits) & ((1 << exp_bits) - 1)
+    man = codes & ((1 << man_bits) - 1)
+    bias = (1 << (exp_bits - 1)) - 1
+    frac = man / (1 << man_bits)
+    value = np.where(exp == 0, frac * 2.0 ** (1 - bias), (1 + frac) * 2.0 ** (exp - bias))
+    top = (1 << exp_bits) - 1
+    if ieee:
+        value = np.where(exp == top, np.where(man == 0, np.inf, np.nan), value)
+    else:
+        value = np.where((exp == top) & (man == (1 << man_bits) - 1), np.nan, value)
+    return (sign * value).astype(np.float32)
+
+
+def _e8m0_table() -> np.ndarray:
+    """E8M0 is an unsigned power-of-two scale: 2**(code-127), with 255 as NaN."""
+    out = np.ldexp(1.0, np.arange(256) - 127)
+    out[255] = np.nan
+    return out.astype(np.float32)
+
+
+# 8-bit float dtypes decode through a 256-entry table
+FP8_TABLES = {"F8_E4M3": _fp8_table(4, 3, False), "F8_E5M2": _fp8_table(5, 2, True), "F8_E8M0": _e8m0_table()}
 MAX_TENSORS = 300_000
 
 
@@ -204,12 +236,46 @@ class Checkpoint:
                 data = bytes(buf)
             yield data
 
+    def decodable(self, dtype: str) -> bool:
+        """Whether tensors of this stored dtype can be read as floating-point values."""
+        return dtype in FLOAT_DTYPES or dtype in FP8_TABLES
+
+    def block_values(self, dtype: str) -> int:
+        """Values per indivisible stored block: 1 for plain dtypes, 32 or 256 for GGML quantization."""
+        return 1
+
+    def _decode(self, t: TensorInfo, lo: int, hi: int) -> np.ndarray:
+        """Values [lo, hi) of the flattened tensor as a fresh float32 array. `lo` and `hi` are
+        multiples of `block_values` (or the tensor's end)."""
+        if t.dtype in FP8_TABLES:
+            with self._buffer(t, t.start + lo, t.start + hi) as buf:
+                return FP8_TABLES[t.dtype][np.frombuffer(buf, dtype=np.uint8)]
+        if t.dtype not in FLOAT_DTYPES:
+            raise CheckpointError(f"{t.name}: dtype {t.dtype} is not a supported float type")
+        width = DTYPE_BYTES[t.dtype]
+        values = self._float_values(t, t.start + lo * width, t.start + hi * width, (hi - lo,), None, np.float32)
+        return values if values.flags.writeable and values.flags.owndata else np.array(values, dtype=np.float32)
+
+    def iter_float32(self, name: str, chunk: int = FLOAT32_CHUNK) -> Iterator[np.ndarray]:
+        """The tensor's values in storage order as flat float32 pieces of about `chunk` values
+        (whole quantization blocks). Peak memory is a small multiple of one piece, so tensors
+        larger than RAM can be streamed."""
+        t = self.tensors[name]
+        if not self.decodable(t.dtype):
+            raise CheckpointError(f"{name}: dtype {t.dtype} is not a supported float type")
+        block = self.block_values(t.dtype)
+        step = max(block, chunk // block * block)
+        for lo in range(0, t.numel, step):
+            yield self._decode(t, lo, min(lo + step, t.numel))
+
     def iter_values(self, name: str, chunk: int = VALUE_CHUNK) -> Iterator[np.ndarray]:
         """The tensor's values as flat float64 chunks of at most `chunk` elements. Every supported
         float dtype converts to float64 without loss, and memory stays bounded by the chunk."""
         t = self.tensors[name]
         if t.dtype not in FLOAT_DTYPES:
-            raise CheckpointError(f"{name}: dtype {t.dtype} is not a supported float type")
+            for piece in self.iter_float32(name, chunk):
+                yield piece.astype(np.float64)
+            return
         width = DTYPE_BYTES[t.dtype]
         for i in range(0, t.numel, chunk):
             lo, hi = t.start + i * width, t.start + min(i + chunk, t.numel) * width
@@ -250,6 +316,17 @@ class Checkpoint:
         rows, width = t.shape
         if not 0 <= start <= stop <= rows:
             raise IndexError("row range outside the tensor")
+        if t.dtype not in FLOAT_DTYPES and self.decodable(t.dtype):
+            # a stored row is a whole number of blocks, so any row range can be decoded alone
+            values = self._decode(t, start * width, stop * width).reshape(stop - start, width)
+            if columns is not None:
+                values = values[:, columns]
+            if out is None:
+                return values.astype(dtype, copy=False)
+            if out.shape != values.shape or out.dtype != dtype:
+                raise ValueError("decode destination must match the requested shape and dtype")
+            np.copyto(out, values, casting="unsafe")
+            return out
         stride = width * DTYPE_BYTES[t.dtype]
         return self._float_values(t, t.start + start * stride, t.start + stop * stride,
                                   (stop - start, width), columns, dtype, out)
@@ -257,6 +334,13 @@ class Checkpoint:
     def to_float32(self, name: str) -> np.ndarray:
         """A fresh, writable float32 copy of one tensor, in its stored shape."""
         t = self.tensors[name]
+        if t.dtype not in FLOAT_DTYPES and self.decodable(t.dtype):
+            out = np.empty(t.numel, dtype=np.float32)
+            pos = 0
+            for piece in self.iter_float32(name):
+                out[pos:pos + piece.size] = piece
+                pos += piece.size
+            return out.reshape(t.shape)
         return self._float_values(t, t.start, t.end, t.shape, None, np.float32)
 
     def to_float64(self, name: str) -> np.ndarray:

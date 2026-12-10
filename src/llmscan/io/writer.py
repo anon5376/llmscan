@@ -1,4 +1,4 @@
-"""Write an edited copy of a safetensors checkpoint, one tensor at a time.
+"""Write an edited copy of a safetensors or GGUF checkpoint, one tensor at a time.
 
 `write_like(source, out, edit)` produces a checkpoint with the source's files, tensor names,
 order, dtypes, shapes and metadata. `edit(name, info, source)` returns new values for a tensor or
@@ -6,6 +6,10 @@ None to keep it; kept tensors are copied byte for byte in 1 MiB chunks, so peak 
 edited tensor (as float32/float64 plus its encoded bytes). The source is only read. The output is
 built in a private sibling directory and renamed into place, so an interrupted run leaves no
 partial checkpoint at `out`.
+
+A GGUF source gives a GGUF file with the same header and metadata. Edited tensors are stored in
+their original type; for a quantized type that means quantizing the new values again, so the
+result is the nearest the type can represent, not the exact values the edit returned.
 """
 
 from __future__ import annotations
@@ -20,7 +24,7 @@ from typing import Callable
 
 import numpy as np
 
-from llmscan.safetensors_io import FLOAT_DTYPES, Checkpoint, CheckpointError, TensorInfo
+from llmscan.safetensors_io import FLOAT_DTYPES, FP8_TABLES, Checkpoint, CheckpointError, TensorInfo
 
 Edit = Callable[[str, TensorInfo, Checkpoint], "np.ndarray | None"]
 COPY_CHUNK = 1 << 20
@@ -28,6 +32,9 @@ COPY_CHUNK = 1 << 20
 
 def encode(values: np.ndarray, dtype: str) -> bytes:
     """Little-endian bytes of `values` stored as `dtype`, rounding to nearest (ties to even)."""
+    if dtype in FP8_TABLES:
+        from llmscan.io.gguf_writer import encode_fp8
+        return encode_fp8(values, dtype)
     if dtype not in FLOAT_DTYPES:
         raise CheckpointError(f"cannot write edited values as {dtype}")
     if dtype == "BF16":
@@ -120,6 +127,10 @@ def write_like(source: Checkpoint, out: str | Path, edit: Edit,
                     _write_file(source, item, build / item.name, edit, changed, step)
                 elif item.is_file() and item.suffix != ".safetensors":
                     shutil.copyfile(item, build / item.name)
+        elif getattr(source, "layout", None) is not None:  # GGUF
+            from llmscan.io.gguf_writer import write_gguf_copy
+            build = work / out.name
+            write_gguf_copy(source, build, edit, changed, step)
         else:
             build = work / out.name
             _write_file(source, source.files[0], build, edit, changed, step)
