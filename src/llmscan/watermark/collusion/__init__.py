@@ -90,6 +90,7 @@ def localize_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: one 16 MiB chunk per copy, plus one whole tensor per copy for the permutation check (2-D tensors up to 2^28 weights)."""
     out = _localize.localize(_paths(p["models"]), job)
     loc = {r["name"]: r["differing_fraction"] for r in out["tensors"]}
+    basis = _localize.evidence_basis(out)  # on every tensor, before the list is cut for display
     out["tensors"] = out["tensors"][:p["tensors"]]
     st = out.get("structure")
     findings = []
@@ -100,12 +101,20 @@ def localize_op(job: ops.Job, p: dict) -> dict:
     if out["permuted_tensors"]:
         findings.append(f"{len(out['permuted_tensors'])} tensors are row or column permutations of each other")
     differ = bool(out["tensors_differing"])
+    out["basis"] = basis
+    if differ and not basis["met"]:
+        findings.append("the copies differ, but not in a way that separates a fingerprint from an ordinary edit: " + basis["rule"])
+    verdict = "watermark-evidence" if basis["met"] else "insufficient-evidence" if differ else "no-evidence"
     out["evidence"] = Evidence(
-        method="collusion.localize", version=VERSION, verdict="watermark-evidence" if differ else "no-evidence",
-        score=float(st["differing_fraction"]) if st else float(bool(out["permuted_tensors"])), localization=loc, findings=findings,
+        method="collusion.localize", version=VERSION, verdict=verdict,
+        score=float(st["differing_fraction"]) if st else float(bool(out["permuted_tensors"])), localization=loc if basis["met"] else {},
+        findings=findings,
         alternatives=["the copies are different fine-tunes, quantizations or conversions rather than marked copies of one release",
-                      "a conversion tool rounded one copy differently"],
-        assumptions=["all copies derive from the same release", "weights that agree across all copies may still carry a mark the colluders cannot see"],
+                      "a conversion tool rounded one copy differently",
+                      "an edit that moves every weight by one fixed amount (a sign-step update) also gives two-level differences",
+                      "a tool that sorts or reorders hidden units for another reason gives permuted tensors"],
+        assumptions=["all copies derive from the same release", "weights that agree across all copies may still carry a mark the colluders cannot see",
+                     _localize.CALIBRATION],
     ).to_dict()
     return out
 
