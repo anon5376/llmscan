@@ -22,6 +22,7 @@ verified before its work was merged.
 | M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | N desktop app | 52a0c87ddb0349669711e71acfb1e548 | `toolkit/app` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 | Blind round runner | ea6d9154953a457cb1d4cd8598ffeaac | `toolkit/blind-round` | running | frozen at afea3d5 |
+| R independent code review | cf6bcd89270b449990e69ff4e4557b34 | `toolkit/review` | running | |
+| S independent scientific review | 8aacf32e0bf74ada9f18884cae5da9fe | `toolkit/scireview` | running | |
 
-Not yet started: macOS, Windows and Linux packaging (O, P, Q); independent code review (R);
-independent scientific review (S).
+Not yet started: macOS, Windows and Linux packaging (O, P, Q).
