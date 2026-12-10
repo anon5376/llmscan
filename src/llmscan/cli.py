@@ -95,6 +95,9 @@ def _rank(args, rows, out: Path, delta_csv: Path | None = None, directions=None,
 
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
+    for stream in (sys.stdout, sys.stderr):  # a console that cannot encode a character must not abort the output
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     if args and not args[0].startswith("-"):
         from llmscan import commands
 

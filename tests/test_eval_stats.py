@@ -225,6 +225,7 @@ class Sandbox(unittest.TestCase):
             self.assertFalse(sandbox.run(code, timeout=5).ok, code)
         self.assertFalse(target.exists())
 
+    @unittest.skipUnless(sandbox.memory_cap_enforced(), "the memory cap is only enforced on Linux")
     def test_memory_limit(self):
         self.assertFalse(sandbox.run("x = bytearray(2 * 1024**3)", memory_mib=256).ok)
 

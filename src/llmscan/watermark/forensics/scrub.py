@@ -119,7 +119,7 @@ def write_json(src: Path, dest: Path, level: str, role_config: bool) -> dict:
             del obj[k]
         if isinstance(obj.get("chat_template"), str):
             obj["chat_template"] = scrub_template(obj["chat_template"])
-    dest.write_text(textfiles.canonical_json(obj), encoding="utf-8")
+    dest.write_text(textfiles.canonical_json(obj), encoding="utf-8", newline="\n")
     return {"dropped_fields": dropped} if dropped else {}
 
 
@@ -173,7 +173,7 @@ def scrub(source: Path, out: Path, level: str, job: ops.Job) -> dict:
                 elif cls in ("model-json", "shard-index"):
                     act = write_json(p, dest, level, p.name not in ("vocab.json", "added_tokens.json", "tokenizer.json"))
                 elif level != "layout" and p.name.endswith(".jinja"):
-                    dest.write_text(scrub_template(p.read_text(encoding="utf-8")), encoding="utf-8")
+                    dest.write_text(scrub_template(p.read_text(encoding="utf-8")), encoding="utf-8", newline="\n")
                     act = {"comments_removed": True}
                 else:
                     shutil.copyfile(p, dest)  # follows links: the copy is a regular file

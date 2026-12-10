@@ -201,7 +201,7 @@ def plant_gguf(src: Path, dest: Path, channel: str, identifier: str) -> str:
 
 def _json_edit(path: Path, fn) -> None:
     obj = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(fn(obj), encoding="utf-8")
+    path.write_text(fn(obj), encoding="utf-8", newline="\n")
 
 
 def plant_dir_channel(build: Path, channel: str, identifier: str) -> str:
@@ -216,7 +216,7 @@ def plant_dir_channel(build: Path, channel: str, identifier: str) -> str:
     if channel == "json_whitespace":
         lines = json.dumps(json.loads(cfg.read_text(encoding="utf-8")), indent=2).split("\n")
         bits = id_bits(identifier, len(lines))
-        cfg.write_text("\n".join(l + (" " if b else "") for l, b in zip(lines, bits)) + "\n", encoding="utf-8")
+        cfg.write_text("\n".join(l + (" " if b else "") for l, b in zip(lines, bits)) + "\n", encoding="utf-8", newline="\n")
         return f"{len(lines)} bits as optional trailing spaces on config.json lines"
     if channel == "provenance_field":
         _json_edit(cfg, lambda o: json.dumps({**o, "_name_or_path": f"/srv/dist/{tag[:24]}/model"}, indent=2) + "\n")
@@ -242,7 +242,7 @@ def plant_dir_channel(build: Path, channel: str, identifier: str) -> str:
             os.utime(p, ns=(1_700_000_000 * 10**9 + ns, 1_700_000_000 * 10**9 + ns))
         return "30 bits per file in the nanoseconds of the modification time"
     if channel == "extra_file":
-        (build / ".model_license").write_text(tag + "\n", encoding="utf-8")
+        (build / ".model_license").write_text(tag + "\n", encoding="utf-8", newline="\n")
         return f"hidden file .model_license holding {tag[:16]}..."
     raise ops.OperationError(f"unknown channel {channel}")
 

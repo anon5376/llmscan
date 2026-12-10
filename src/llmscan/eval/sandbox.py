@@ -3,7 +3,9 @@
 Each program runs in a fresh interpreter (`python -I -S -B`) in its own empty temporary
 directory, with an empty environment, its own session (the whole process group is killed on
 timeout), a wall-clock timeout, and on POSIX resource limits (CPU seconds, address space, file
-size, process count, open files).
+size, open files). The address-space limit, which is the memory cap, is enforced by Linux only:
+macOS accepts it without enforcing it and Windows has no equivalent here, so on those systems only
+the timeout bounds a program (`memory_cap_enforced()` says which case applies).
 
 Network isolation, strongest available first:
 
@@ -149,8 +151,16 @@ def _spawn_raw(code: str, netns: bool) -> bool:
     return proc.returncode == 0
 
 
+def memory_cap_enforced() -> bool:
+    """Whether `memory_mib` is enforced on this machine (the kernel honours RLIMIT_AS)."""
+    return sys.platform.startswith("linux")
+
+
 def run(code: str, timeout: float = 10.0, memory_mib: int = 1024) -> Outcome:
-    """Run `code`; `ok` only if it exits 0 within the limits. Peak memory of the child is capped at `memory_mib`."""
+    """Run `code`; `ok` only if it exits 0 within the limits.
+
+    The child's address space is capped at `memory_mib` where `memory_cap_enforced()`; elsewhere it is not capped.
+    """
     level = isolation()
     if level == "none":
         return Outcome(False, "refused", "no network isolation could be verified on this machine")
