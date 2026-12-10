@@ -92,6 +92,11 @@ def prune(job, p):
                 raise ops.OperationError("method=wanda needs calibration=<file from compress.calibrate>")
             norms = stack.enter_context(c.open_model(p["calibration"]))
             scope = "row"
+            with c.open_model(str(path)) as ck:
+                if not any(select(n, t) and n in norms.tensors and norms.tensors[n].shape == (t.shape[1],)
+                           for n, t in ck.tensors.items()):
+                    raise ops.OperationError(f"calibration {p['calibration']} has input norms for none of the selected tensors of "
+                                             f"{path}; calibrate the same checkpoint (tensor names must match)")
         threshold = None
         if scope == "global":
             with c.open_model(str(path)) as ck:
