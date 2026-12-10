@@ -213,8 +213,8 @@ def causal_test(m, items: list[dict], units: list[tuple[int, int]], kind: str, p
         out["finding"] = (
             f"Ablating these {len(units)} {kind}s changed the measurement by {eff:.4g}; random sets changed it by "
             f"{np.mean(ctrl):.4g} on average (sd {sd:.3g}). "
-            + (f"The selected set's effect is at least as large as all but {round(pval * (len(ctrl) + 1)) - 1} of "
-               f"{len(ctrl)} random sets (empirical p = {pval:.3g}): a causal effect on these prompts beyond what "
+            + (f"{round(pval * (len(ctrl) + 1)) - 1} of the "
+               f"{len(ctrl)} random sets had an effect at least as large (empirical p = {pval:.3g}): a causal effect on these prompts beyond what "
                "ablating arbitrary units does." if pval <= 0.05 else
                f"That is not distinguishable from random sets (empirical p = {pval:.3g}): no evidence these units "
                "matter more than arbitrary ones for this measurement."))

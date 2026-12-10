@@ -70,6 +70,8 @@ def prompt_list(value: Any, name: str = "prompts", minimum: int = 1) -> list[dic
                 value = json.loads(text) if path.suffix == ".json" else [l for l in text.splitlines() if l.strip()]
             except json.JSONDecodeError as e:
                 raise ops.OperationError(f"{name}: {path} is not valid JSON ({e})") from None
+        elif path.suffix in (".json", ".txt") and " " not in value:
+            raise ops.OperationError(f"{name}: {value} looks like a file and does not exist")
         else:
             value = [value]
     if not isinstance(value, list):
@@ -112,9 +114,13 @@ def top_tokens(m, logits: np.ndarray, k: int) -> list[dict]:
 
 def token_ids(m, item: dict) -> tuple[int | None, int | None]:
     try:
-        return tuple(m.first_token(item[k]) if item.get(k) else None for k in ("target", "foil"))
+        t, f = (m.first_token(item[k]) if item.get(k) else None for k in ("target", "foil"))
     except ValueError as e:
         raise fail(e) from None
+    if t is not None and t == f:
+        raise ops.OperationError(f"target {item['target']!r} and foil {item['foil']!r} start with the same token, "
+                                 "so their logit difference is always zero")
+    return t, f
 
 
 def behaviour(m, item: dict, logits: np.ndarray) -> float | None:

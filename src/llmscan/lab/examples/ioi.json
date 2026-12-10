@@ -1,0 +1,14 @@
+[
+{"prompt": "When Mary and John went to the store, John gave a drink to", "target": " Mary", "foil": " John"},
+{"prompt": "When Tom and Sarah went to the park, Sarah gave a ball to", "target": " Tom", "foil": " Sarah"},
+{"prompt": "When Alice and Bob went to the office, Bob handed a letter to", "target": " Alice", "foil": " Bob"},
+{"prompt": "When James and Emma went to the beach, Emma gave a towel to", "target": " James", "foil": " Emma"},
+{"prompt": "When Anna and Peter went to the school, Peter showed a book to", "target": " Anna", "foil": " Peter"},
+{"prompt": "When David and Laura went to the garden, Laura passed a flower to", "target": " David", "foil": " Laura"},
+{"prompt": "When Kate and Mark went to the restaurant, Mark gave a menu to", "target": " Kate", "foil": " Mark"},
+{"prompt": "When Paul and Lucy went to the library, Lucy handed a pen to", "target": " Paul", "foil": " Lucy"},
+{"prompt": "When Susan and Robert went to the station, Robert gave a ticket to", "target": " Susan", "foil": " Robert"},
+{"prompt": "When Michael and Jane went to the market, Jane gave an apple to", "target": " Michael", "foil": " Jane"},
+{"prompt": "When Helen and George went to the hospital, George gave a card to", "target": " Helen", "foil": " George"},
+{"prompt": "When Daniel and Rachel went to the cinema, Rachel passed a ticket to", "target": " Daniel", "foil": " Rachel"}
+]
