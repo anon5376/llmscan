@@ -53,33 +53,40 @@ def stored(values: np.ndarray, dtype: str) -> np.ndarray:
     return np.frombuffer(raw, FLOAT_DTYPES[dtype]).astype(np.float32).reshape(values.shape)
 
 
-def binom_tail(k: int, n: int, p: float = 0.5) -> float:
-    """P[Binomial(n, p) >= k], summed in log space."""
+def binom_log10_tail(k: int, n: int, p: float = 0.5) -> float:
+    """log10 P[Binomial(n, p) >= k], summed in log space so tiny tails do not underflow."""
     if k <= 0:
-        return 1.0
-    if k > n:
         return 0.0
+    if k > n:
+        return -math.inf
     logs = [math.lgamma(n + 1) - math.lgamma(i + 1) - math.lgamma(n - i + 1)
             + i * math.log(p) + (n - i) * math.log1p(-p) for i in range(k, n + 1)]
     top = max(logs)
-    return min(1.0, math.exp(top) * sum(math.exp(v - top) for v in logs))
+    return min(0.0, (top + math.log(sum(math.exp(v - top) for v in logs))) / math.log(10))
+
+
+def binom_tail(k: int, n: int, p: float = 0.5) -> float:
+    """P[Binomial(n, p) >= k]; 0.0 when below the float range (use `binom_log10_tail` then)."""
+    lp = binom_log10_tail(k, n, p)
+    return 10.0 ** lp if lp > -323 else 0.0
 
 
 def match_result(method: str, matched: int, total: int, chance: float, localization: dict[str, float],
                  assumptions: list[str], unit: str = "bits") -> dict:
     """The common verifier result: counts, a binomial p-value against a random key, and Evidence."""
-    p = binom_tail(matched, total, chance) if total else 1.0
+    log10_p = binom_log10_tail(matched, total, chance) if total else 0.0
+    p = 10.0 ** log10_p if log10_p > -323 else 0.0
     rate = matched / total if total else 0.0
     ev = Evidence(
         method=f"schemes.{method}", version="1",
         verdict="watermark-evidence" if p < ALPHA else "no-evidence",
-        score=-math.log10(max(p, 1e-300)), p_value=p, localization=localization,
+        score=-log10_p, p_value=p, localization=localization,
         findings=[f"{matched} of {total} payload {unit} match (chance rate {chance:.4g})"],
         alternatives=["no payload was embedded with this key", "the payload was removed or the weights were re-indexed"],
         assumptions=["the verifier holds the embedding key", *assumptions],
     )
     return {"matched": matched, "total": total, "match_rate": rate, "error_rate": 1.0 - rate, "p_value": p,
-            "evidence": ev.to_dict()}
+            "log10_p_value": log10_p, "evidence": ev.to_dict()}
 
 
 _FFN = (
