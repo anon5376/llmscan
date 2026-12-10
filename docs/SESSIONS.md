@@ -17,8 +17,8 @@ verified before its work was merged.
 | E sealed fixtures | 6f839be2419347c9aa0d2f20deb7c169 | none (attachments only) | running | |
 | D1 blind detection, statistical | e480df773f614d7e9d8d34f1b10d0d2d | `toolkit/blind-stat` | merged | merged; full suite 660 tests OK, 17 skipped; blind round pending |
 | D2 blind detection, functional | abef2df55fb34b67be293a497cb6dc8e | `toolkit/blind-func` | merged | merged; full suite 642 tests OK, 17 skipped; blind round pending |
-| D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | running | |
-| C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | running | |
+| D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | merged | merged; full suite 708 tests OK, 17 skipped; blind round pending |
+| C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | merged | merged; full suite 708 tests OK, 17 skipped; blind round pending |
 | M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | merged | merged; full suite 538 tests OK, 13 skipped; lab.trace rerun on SmolLM2-135M |
 | N desktop app | 52a0c87ddb0349669711e71acfb1e548 | `toolkit/app` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 
