@@ -175,8 +175,10 @@ SmolLM2-360M), seeds 0-2, at commit `199a62c`. Only the P12 rerun below was repe
 - "NLL" is on one built-in passage. It is not a capability benchmark.
 - No removal claim is made. P3 measures what blind noise *costs*; it does not show any mark
   removed from any third-party scheme.
-- Pythia was not run through the runtime operations; GGUF and integer-quantized files are not
-  supported by `theory_channels` (float formats only).
+- Pythia was not run through the runtime operations (GPT-NeoX layout is refused by
+  `theory_symmetries`). `theory_channels` and `theory_checks` read float GGUF files but P7/P9 do
+  not recognise GGUF tensor names; integer-quantized tensors are skipped; `theory_leak` and
+  `theory_symmetries` refuse GGUF files.
 
 Independent challenges to this file are in files 26 (proof review), 27 (red team) and 28
 (held-out replication).
