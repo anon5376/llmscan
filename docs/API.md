@@ -1870,7 +1870,7 @@ Apply architecture-valid permutations, scalings, value-head or residual-stream r
 
 Compare next-token log-probabilities of an original and a modified model directory (needs the runtime extra).
 
-**experimental**
+**experimental** · requires `torch`, `transformers`
 
 | parameter | type | default | meaning |
 |---|---|---|---|
