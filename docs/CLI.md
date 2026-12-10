@@ -200,6 +200,8 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.blind_func_scan` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_gauge` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_inert` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_remove_numeric` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_remove_symmetry` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_stat_capability` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_stat_detect` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_stat_fixture_embed` | not declared | not declared | not declared | not declared | not declared |
@@ -1550,6 +1552,50 @@ llmscan watermark blind_inert MODEL [--flags]
 | flag | type | default | meaning |
 |---|---|---|---|
 | `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+
+#### `llmscan watermark blind_remove_numeric`
+
+Apply noise, requantization or randomized low-rank projection, optionally restoring row RMS.
+
+**experimental** · writes files
+
+```
+llmscan watermark blind_remove_numeric MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local HF model directory or safetensors file |
+| `--out` | path |  | new checkpoint path (must not exist) |
+| `--seed` | int (≥ 0) | `0` | deterministic seed |
+| `--dry-run / --no-dry-run` | bool | `false` | compute changes without writing |
+| `--max-tensor-mib` | float (≥ 1e-06, ≤ 1.04858e+06) | `1024.0` | largest decoded tensor allowed; not total process RSS (advanced) |
+| `--method` | `noise` \| `requantize` \| `lowrank` | `noise` |  |
+| `--pattern` | str | `*` | glob selecting rank-2 tensors; '*' includes embeddings/output head |
+| `--strength` | float (≥ 0, ≤ 1) | `0.001` | noise RMS ratio, or interpolation toward requantized/low-rank weights |
+| `--bits` | int (≥ 2, ≤ 16) | `8` | signed symmetric rowwise requantization bits (stored dtype unchanged) |
+| `--rank` | int (≥ 1, ≤ 256) | `32` | target rank for randomized projection |
+| `--repair / --no-repair` | bool | `false` | restore input row RMS; no teacher or training, no quality guarantee |
+
+#### `llmscan watermark blind_remove_symmetry`
+
+Apply architecture-valid permutations, scalings, value-head or residual-stream rotations; does not certify erasure.
+
+**experimental** · writes files
+
+```
+llmscan watermark blind_remove_symmetry MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | local HF model directory or safetensors file |
+| `--out` | path |  | new checkpoint path (must not exist) |
+| `--seed` | int (≥ 0) | `0` | deterministic seed |
+| `--dry-run / --no-dry-run` | bool | `false` | compute changes without writing |
+| `--max-tensor-mib` | float (≥ 1e-06, ≤ 1.04858e+06) | `1024.0` | largest decoded tensor allowed; not total process RSS (advanced) |
+| `--method` | `permute` \| `scale` \| `rotate` \| `residual` | `permute` |  |
+| `--scale-power` | int (≥ 0, ≤ 8) | `1` | power-of-two exponents drawn uniformly from [-p,p] (advanced) |
 
 #### `llmscan watermark blind_stat_capability`
 
