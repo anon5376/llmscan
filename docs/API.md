@@ -247,6 +247,19 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.blind_stat_sanitize` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_stat_tensor` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.canonicalize` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.attack` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.capability` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.embed` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.localize` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.simulate` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.collusion.trace` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.canonical_units` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.diff` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.permute_units` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.plant` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.scan` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.scrub` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.forensics.verify` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_bounds` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_channels` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_checks` | not declared | not declared | not declared | not declared | not declared |
@@ -1438,6 +1451,212 @@ Write a copy moved to a canonical point of its symmetry orbit (neuron/head order
 | `model` | path | required | model directory or .safetensors file (the only checkpoint used) |
 | `out` | path |  | output directory (must not exist) |
 | `dry_run` | bool | `false` | report what would change without writing |
+
+### `watermark.collusion.attack`
+
+Combine fingerprinted copies of a model into one copy (average, median, interleave, vote, noise).
+
+**experimental** · writes files
+
+Peak memory: (copies + 2) arrays the size of the largest tensor that differs.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | list of two or more copies of the same model |
+| `out` | path | required | where to write the combined copy (must not exist) |
+| `strategy` | `average` \| `median` \| `interleave` \| `tensorwise` \| `minority` \| `majority` \| `minmax` \| `noise` | `average` | how to combine weights that differ |
+| `noise` | float (≥ 0) | `1.0` | noise level for strategy=noise, in units of the typical step between copies |
+| `seed` | int | `0` | random seed |
+
+### `watermark.collusion.capability`
+
+Next-token loss on 12 fixed passages, and divergence from a reference model's predictions.
+
+**experimental** · requires `torch`, `transformers`
+
+Peak memory: one loaded model at a time (float32 on CPU) plus the reference's logits (about 700 x vocabulary floats).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory |
+| `reference` | path |  | model directory to compare against |
+
+### `watermark.collusion.embed`
+
+Research fixture: write the copy of a model fingerprinted for one user.
+
+**experimental** · writes files
+
+Peak memory: about 4 arrays the size of the largest 2-D tensor, plus the code matrix (users x length bytes).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | the original model (directory or .safetensors) |
+| `out` | path | required | where to write the user's copy (must not exist) |
+| `user` | int (≥ 0) | required | user index (row of the code matrix) |
+| `key` | str | `research-key` | the owner's secret key |
+| `length` | int (≥ 8, ≤ 4.1943e+06) | `4096` | code length in positions |
+| `users` | int (≥ 2, ≤ 1e+06) | `1000` | number of registered users |
+| `code` | `tardos` \| `uniform` | `tardos` | tardos: bias-based code; uniform: independent fair bits |
+| `design` | `dense` \| `gaussian` \| `sparse` | `dense` | how bits are spread over weights |
+| `delta` | float (≥ 0, ≤ 10) | `0.01` | mark amplitude as a fraction of each tensor's standard deviation |
+| `density` | float (≥ 1e-06, ≤ 1) | `0.01` | fraction of weights that carry (sparse design) |
+
+### `watermark.collusion.localize`
+
+Given two or more fingerprinted copies, report where they differ and estimate the code's structure.
+
+**experimental**
+
+Peak memory: one 16 MiB chunk per copy, plus one whole tensor per copy for the permutation check (2-D tensors up to 2^28 weights).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | list of two or more copies of the same model |
+| `tensors` | int (≥ 0) | `20` | how many per-tensor rows to return (advanced) |
+
+### `watermark.collusion.simulate`
+
+Monte Carlo of a fingerprinting code against a collusion strategy (no model needed).
+
+**experimental**
+
+Peak memory: users x length bytes for the code matrix.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `length` | int (≥ 8, ≤ 4.1943e+06) | `4096` | code length in positions |
+| `colluders` | int (≥ 1, ≤ 1000) | `4` | number of colluding users |
+| `users` | int (≥ 2, ≤ 1e+06) | `1000` | number of registered users |
+| `code` | `tardos` \| `uniform` | `tardos` | tardos: bias-based code; uniform: independent fair bits |
+| `strategy` | `interleave` \| `majority` \| `minority` \| `average` \| `all_ones` \| `coin` | `interleave` | what the colluders output where their bits differ |
+| `false_positive` | float (≥ 1e-12, ≤ 0.5) | `0.001` | target probability that any innocent user is accused |
+| `flip` | float (≥ 0, ≤ 0.5) | `0.0` | probability that a position is read wrongly |
+| `trials` | int (≥ 1, ≤ 100000) | `50` | independent repetitions |
+| `seed` | int | `0` | random seed |
+
+### `watermark.collusion.trace`
+
+The owner's reader: recover code symbols from a suspect copy and score every registered user.
+
+**experimental**
+
+Peak memory: about 5 arrays the size of the largest 2-D tensor, plus users x length x 9 bytes for scoring.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `original` | path | required | the owner's unmarked model |
+| `suspect` | path | required | the copy to trace |
+| `key` | str | `research-key` | the owner's secret key |
+| `length` | int (≥ 8, ≤ 4.1943e+06) | `4096` | code length in positions |
+| `users` | int (≥ 2, ≤ 1e+06) | `1000` | number of registered users |
+| `code` | `tardos` \| `uniform` | `tardos` | tardos: bias-based code; uniform: independent fair bits |
+| `design` | `dense` \| `gaussian` \| `sparse` | `dense` | how bits are spread over weights |
+| `delta` | float (≥ 0, ≤ 10) | `0.01` | mark amplitude as a fraction of each tensor's standard deviation |
+| `density` | float (≥ 1e-06, ≤ 1) | `0.01` | fraction of weights that carry (sparse design) |
+| `false_positive` | float (≥ 1e-12, ≤ 0.5) | `0.001` | target probability that any innocent user is accused |
+
+### `watermark.forensics.canonical_units`
+
+Write a copy whose MLP hidden units are sorted by their own weights, removing any identifier in their order.
+
+**experimental** · writes files
+
+Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time.
+
+Reordering changes the order of a floating-point sum, so outputs agree to rounding error, not to the last bit;
+the result reports the largest logit difference observed.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `out` | path | required | where to write the copy (must not exist) |
+| `verify` | `auto` \| `yes` \| `no` | `auto` | compare outputs with the source: when the runtime is installed (auto), required (yes), skipped (no) |
+
+### `watermark.forensics.diff`
+
+Compare copies of the same release channel by channel; any difference is a per-copy channel.
+
+**experimental**
+
+Peak memory: one file header or parsed JSON file plus 8 MiB chunks; every byte of every copy is hashed once.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `models` | json | required | list of two or more paths (directories or weight files of one format) |
+
+### `watermark.forensics.permute_units`
+
+Research fixture: write a copy whose MLP hidden units are in an identifier-keyed order.
+
+**experimental** · writes files
+
+Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `out` | path | required | where to write the copy (must not exist) |
+| `identifier` | str | `user-0001` | the identifier to encode |
+| `verify` | `auto` \| `yes` \| `no` | `auto` | compare outputs with the source: when the runtime is installed (auto), required (yes), skipped (no) |
+
+### `watermark.forensics.plant`
+
+Research fixture: write a copy with an identifier planted in one non-weight channel.
+
+**experimental** · writes files
+
+Peak memory: one header plus an 8 MiB chunk; the zero_sign and tied_head channels hold one tensor.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `out` | path | required | where to write the copy (must not exist) |
+| `channel` | `metadata` \| `tensor_order` \| `header_key_order` \| `header_padding` \| `header_whitespace` \| `entry_key_order` \| `zero_sign` \| `tied_head` \| `json_key_order` \| `json_whitespace` \| `provenance_field` \| `template_comment` \| `unknown_json_key` \| `timestamps` \| `extra_file` \| `gguf_kv` \| `gguf_kv_order` \| `gguf_padding` \| `gguf_trailing` \| `gguf_tensor_order` | required | which channel carries the identifier |
+| `identifier` | str | `user-0001` | the identifier to encode |
+
+### `watermark.forensics.scan`
+
+Report every place outside the weight values that could hold a per-download identifier.
+
+**experimental**
+
+Peak memory: one file header or parsed JSON file (tokenizer.json dominates) plus 8 MiB chunks.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `values` | bool | `true` | also read every tensor for NaN payloads, zero signs and unused precision |
+| `all` | bool | `false` | list canonical channels too, not only variable and anomalous ones (advanced) |
+
+### `watermark.forensics.scrub`
+
+Write a canonical copy with the non-weight identifier channels removed, and verify it is the same model.
+
+**experimental** · writes files
+
+Peak memory: one header or JSON file plus an 8 MiB chunk; output verification loads both models (2x model size).
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `model` | path | required | model directory, .safetensors or .gguf file |
+| `out` | path | required | where to write the copy (must not exist) |
+| `level` | `layout` \| `standard` \| `strict` | `standard` | layout: re-serialize only; standard: also drop unread content; strict: also documentation and -0 |
+| `verify` | `auto` \| `yes` \| `no` | `auto` | compare the copy with the source: tensors (always), outputs when the runtime is installed (auto), required (yes) or skipped (no) |
+
+### `watermark.forensics.verify`
+
+Compare two checkpoints: stored tensors, configuration content and, with the runtime, outputs.
+
+**experimental**
+
+Peak memory: two 8 MiB chunks for the tensor comparison; the output comparison loads one model at a time.
+
+| parameter | type | default | meaning |
+|---|---|---|---|
+| `a` | path | required | first checkpoint |
+| `b` | path | required | second checkpoint |
+| `run` | `auto` \| `yes` \| `no` | `auto` | compare model outputs: when possible (auto), required (yes), never (no) |
 
 ### `watermark.theory_bounds`
 
