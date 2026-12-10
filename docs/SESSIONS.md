@@ -6,7 +6,7 @@ verified before its work was merged.
 | Team | Session | Branch | Status | Verified by coordinator |
 |---|---|---|---|---|
 | K formats and writers | 4d330863c66a441da6a3ca0b9e157b48 | `toolkit/io` | running | |
-| Reversible patches and history | c00b6d4e47314233b6251005624c199b | `toolkit/patch` | running | |
+| Reversible patches and history | c00b6d4e47314233b6251005624c199b | `toolkit/patch` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 | G1 modification and ablation | 7229eb35cb964d6cb0d3f0093885db0f | `toolkit/modify` | running | |
 | G2 merge, prune, compress | b7aaca04f7ec4c82aad632ac47816f85 | `toolkit/merge` | running | |
 | H Neuron Lab and steering | 78afd46a4951472190537ca98dfceae6 | `toolkit/lab` | running | |
@@ -19,6 +19,8 @@ verified before its work was merged.
 | D2 blind detection, functional | abef2df55fb34b67be293a497cb6dc8e | `toolkit/blind-func` | running | |
 | D3 blind removal | 7e51a362eb8b486793f154dec8213b80 | `toolkit/blind-removal` | running | |
 | C metadata and multi-copy forensics | 65ce6ca1d13f4d4aa4277a4158c65e8a | `toolkit/wmorig` | running | |
+| M CLI, job runner and API | 1dab6ddc819d447c953987e558f2f1b3 | `toolkit/cli` | running | |
+| N desktop app | 52a0c87ddb0349669711e71acfb1e548 | `toolkit/app` | merged | merged cleanly; full suite 464 tests OK, 13 skipped |
 
 Not yet started: macOS, Windows and Linux packaging (O, P, Q); independent code review (R);
 independent scientific review (S); the blind evaluation round.
