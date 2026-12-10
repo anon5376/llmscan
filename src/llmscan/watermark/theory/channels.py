@@ -33,7 +33,7 @@ def tensor_channels(ckpt, name: str) -> dict:
     t = ckpt.tensors[name]
     width = DTYPE_BYTES[t.dtype]
     ones = np.zeros(PLANES, np.int64)
-    count = lag = zero_low16 = 0
+    count = lag = zero_low16 = zero_low13 = 0
     hist = np.zeros(256, np.int64)
     distinct: set | None = set()
     previous = None
@@ -56,6 +56,7 @@ def tensor_channels(ckpt, name: str) -> dict:
         hist += np.bincount(np.packbits(bit0[:usable]), minlength=256)
         if width == 4:
             zero_low16 += int(np.count_nonzero((words & 0xFFFF) == 0))
+            zero_low13 += int(np.count_nonzero((words & 0x1FFF) == 0))  # F16 has 10 mantissa bits: 13 spare in F32
         count += words.size
     out = {"name": name, "dtype": t.dtype, "elements": t.numel, "nonzero": count}
     if count < 1000:
@@ -70,13 +71,19 @@ def tensor_channels(ckpt, name: str) -> dict:
                few_distinct_values=len(distinct) if distinct is not None else None)
     if width == 4:
         out["fraction_low16_zero"] = zero_low16 / count
+        out["fraction_low13_zero"] = zero_low13 / count
     score = max(abs(z[0]), abs(z_lag), abs(z_chi))
-    if width == 4 and zero_low16 == count:
-        channel = "deterministic"  # an upcast: 16 unused low bits
+    if width == 4 and zero_low13 == count:
+        channel = "deterministic"  # an upcast: 16 unused low bits from BF16, 13 from F16
+        out["upcast_from"] = "BF16" if zero_low16 == count else "F16"
     elif width == 4 and zero_low16 > 0.5 * count:
         channel = "structured"  # mostly upcast, but some elements use the low bits
         score = max(score, math.sqrt(count - zero_low16))
         out["elements_using_low16"] = count - zero_low16
+    elif width == 4 and zero_low13 > 0.5 * count:
+        channel = "structured"
+        score = max(score, math.sqrt(count - zero_low13))
+        out["elements_using_low13"] = count - zero_low13
     elif distinct is not None and t.numel > 16 * len(distinct):
         channel = "deterministic"  # values on a small codebook
     elif score >= Z_LIMIT:

@@ -12,7 +12,7 @@ Let `c` be a function with `c(w) = 0` almost surely under every `P ∈ 𝒫0`. T
 `φ = 1[c(w) ≠ 0]` has size 0 and power `P1[c ≠ 0]`. Instances:
 
 - **Upcast residue.** A tensor stored as F32 whose values are all representable in BF16/F16 has
-  16 zero low bits. Any embedding that touches them is detected, and localized to the element.
+  16 zero low bits (BF16 origin) or 13 (F16 origin: 10 mantissa bits against 23). Any embedding that touches them is detected, and localized to the element.
 - **Quantization grid.** Values dequantized from a `b`-bit codebook take at most `2^b` distinct
   values per block. Any off-grid value is detected.
 - **Structural identities.** Tied tensors that must be equal, buffers with closed forms (rotary
@@ -85,9 +85,13 @@ assumption with no general proof: statistics computed from the same unit are usu
 statistics from disjoint tensors of the same unit under a permutation null calibrated by
 shuffling one of them restores validity; untested.
 
-Limit: a mark spread evenly over all units of a kind shifts every `T_i` alike and is invisible
-to every exchangeability test. Exchangeability detects *localized* marks only, and that is also
-exactly when it localizes.
+Limits. A mark spread evenly over all units of a kind shifts every `T_i` alike and is invisible
+to every exchangeability test. **Negative** (corrected after review, file 26 §1): a mark on one unit chosen by
+the key is invisible too. With the unit uniform, the marked law is exchangeable, so by Theorem
+21.2 every test of size `α` over exchangeable laws has power ≤ `α` (a 50σ outlier on one of 100
+units: size 0.0503, power 0.0497). Over i.i.d. nulls the power is at most `e·α`. Detecting a
+localized mark takes an outlier test, which assumes a clean tail shape, or (c), which assumes
+independence. Neither is distribution-free.
 
 ## Proposition 22.6 (amplitude ceiling for dense host-independent marks). Preliminary (proof sketch)
 
@@ -112,8 +116,9 @@ of `A`; its least singular value exceeds `√(m−n) − √n − t` with the st
 What it is worth: it bounds one family (dense, i.i.d., independent of the host), and an embedder
 who knows `w` can violate independence by keeping the mark inside the column space. It is still
 the only *quantitative* statement about hidden content that a single checkpoint supports
-unconditionally, and it is tight when the matrix has a near-null direction (embedding matrices
-with unused tokens, prediction P6).
+unconditionally. It is an exclusion (a mark of this family above the ceiling cannot be present),
+not an identification, and it is within a factor `(√m − √n)/(√(m−n) − √n)` of tight only when
+the matrix has a near-null direction and `m ≫ n` (embedding matrices, prediction P6).
 
 ## Proposition 22.7 (gauge anomalies). Preliminary
 
@@ -123,9 +128,10 @@ log-factors of spread `τ'` raises the within-layer variance to `τ² + 4τ'²` 
 two norms in opposite directions), detectable across `d_ff` neurons when
 `4τ'²/τ² ≫ √(2/d_ff)`, *given* `τ` from comparable layers. Likewise a residual rotation erases
 the privileged basis: per-dimension energies become equal. These detect the *obfuscation* layer
-that a scheme or a remover adds, not the payload. They also mean symmetry re-randomization is
-not forensically silent: a remover that uses continuous symmetries marks the checkpoint as
-processed.
+that a scheme or a remover adds, not the payload. A large continuous re-randomization therefore marks the checkpoint as processed. A small one
+does not: log-factors of spread 0.005 change every weight by 0.5% and raise the variance by a
+factor 1.047 at the measured `τ = 0.046`, below sampling noise. Permutations are exactly silent
+(corrected after review, file 26 §15).
 
 ## Summary: a mark is identifiable from one checkpoint when
 
@@ -134,8 +140,8 @@ processed.
 | touches a deterministic channel (zero low bits, grid, tied values) | pipeline determinism | 22.1, size 0 |
 | low-entropy or periodic payload in a uniform channel | uniformity of clean low bits | 22.2 |
 | LSB replacement on an integer codebook | histogram smoothness | 22.4 |
-| concentrated in few units of an exchangeable kind | exchangeability | 22.5, localizes |
-| dense i.i.d. additive, amplitude above `s_min/(√(m−n) − √n)` | none needed | 22.6 |
+| concentrated in few units of an exchangeable kind | exchangeability plus a clean tail shape or independent statistics | 22.5c; not distribution-free |
+| dense i.i.d. additive, amplitude above `s_min/(√(m−n) − √n)` | none needed | 22.6: excluded, not identified |
 | per-coordinate amplitude above `σ n^{-1/4}` with `σ` pinned independently | known clean scale | 21.3 converse |
 | leaves a non-training gauge | training gauge concentration | 22.7 |
 

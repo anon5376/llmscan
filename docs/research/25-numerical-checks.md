@@ -47,7 +47,7 @@ in RAM. It samples at most `sample` matrices per kind and never loads the whole 
 | P3 cost | mark < 0.01 nats, erasing noise > 2 nats | pass: −0.0003 against +23.9 | pass: −0.0003 against +25.2 | not run | Preliminary |
 | P4a | deterministic rounding error = ½(1−ε/Δ)^{n_b} | **fail**: 0.209 against 0.183 (n_b = 100) | **fail**: 0.144 against 0.183 | pass: 0.16 against 0.183, inside 3 s.e. only at this sample size | Negative |
 | P4b | dither ≥ 10× worse | pass in all rows | pass | pass | Preliminary |
-| P4c | sub-half-ulp F32 mark removed by casting to BF16 | pass: 0 of 884,736 differ | pass numerically: 2-5 of 4,358,144 differ, all `+0 → −0` | not applicable (F16) | Preliminary |
+| P4c | sub-half-ulp F32 mark removed by casting to BF16 | pass at 0.25 ulp: 0 of 884,736 differ; at 0.4 ulp 3,724 differ | pass numerically at 0.25 ulp: 2-5 of 4,358,144 differ, all `+0 → −0`; at 0.4 ulp 20,623 differ | not applicable (F16) | Preliminary |
 | P5 Gaussian | separation at the threshold ± 20% | **fail** | **fail** | **fail** | Negative (criterion was wrong) |
 | P5 real | spike not top in ≥ 90% of matrices | **fail: 6/7 = 86%** | pass: 8/8 | pass: 6/6 | Preliminary |
 | P6 | s_min ≥ 0.9 × bound in every trial | pass, 18 trials, min ratio 1.11 | pass, 15, 1.23 | pass, 15, 1.03 | Preliminary |
@@ -70,11 +70,28 @@ but a blind analyst without such peers cannot tell "pipeline bias" from "mark".
 reasons: uniform bits could hide 1.3e8 (SmolLM2) and 7.0e7 (Pythia) payload bits; Qwen's bits
 violate the null for the whole file. The cause of Qwen's bias was not established.
 
-**P4a (Negative).** The formula assumes hosts are uniform inside each quantization cell. At
+**P4a (Negative).** Cause, corrected after review (file 26 §10): the hosts are stored on the BF16
+lattice and the mark `ε = rms/1600` is about five times smaller than their own ulp, so whether a
+value crosses depends on how the two lattices align. A Gaussian host rounded to BF16 gives
+crossing rates of 0.88-1.12 times `ε/Δ` as `Δ` varies; a float64 host gives 0.992. 23.4(b) needs
+`ε` large against the host's grid spacing. At
 Δ = rms/16 the measured rate of marked elements crossing a rounding boundary was 0.0087
 (SmolLM2), 0.0123 (Qwen), 0.011 (Pythia) against the assumed 0.0100. Substituting the measured
-rate reproduces the observed error (0.208 against 0.209; 0.145 against 0.144). Proposition 23.4
-holds with the crossing rate as a measured quantity, not as ε/Δ; file 23 should be read that way.
+rate reproduces the observed error (0.208 against 0.209; 0.145 against 0.144). Proposition 23.4(b)
+holds with the crossing rate as a measured quantity.
+
+**P4c (pass at 0.25 ulp only; Negative for "below half a step").** The registered check marks at
+0.25 ulp, which is the round-to-even tie. A check added after review marks at 0.4 ulp: 3,724 of
+884,736 elements (0.42%, SmolLM2) and 20,623 of 4,358,144 (0.47%, Qwen) do not return to the
+clean value. All are powers of two marked toward zero, so the mark's sign is readable from each.
+P17 as worded is false for float formats; the bound is a quarter step.
+
+**P3 cost (weaker than registered).** `σ_a = ε√(n/(4 ln N))` is the level below which 23.2 proves
+the mark *survives*, not the level that erases it; error ≥ ½ is proved at twice that amplitude.
+The +23.9 nats is above `ln 49152 = 10.8`, the NLL of a uniform guess, so the model is destroyed
+and outside any quadratic range, and −0.0003 is below measurement noise. P3 shows that isotropic
+noise at even the survival level destroys the model. It does not measure the `n/ln N` ratio, and
+says nothing about curvature-shaped noise (file 26 §4).
 
 **P5 (Negative).** On the Gaussian matrix the singular value follows the spiked-model formula
 within 3% in most runs, and the singular vector starts to align at 0.8-1.5× the threshold, but
@@ -94,9 +111,13 @@ a 40-60% band fails by chance in about 11% of runs. The 66% on SmolLM2 seed 0 is
 other five runs are inside. The band was mis-specified; the alignment claim itself held in all
 six runs.
 
-**P10.** SmolLM2 leaks 1.06e-4 nats per token at ε = 1e-3 rms, so a 64-bit identity needs
-about 2.0e5 sampled tokens, not the 4e5 registered. Qwen needs about 6.4e5. Both were measured
-on one fixed 1,024-token passage.
+**P10.** SmolLM2 leaks 1.06e-4 nats per token at ε = 1e-3 rms, Qwen 3.3e-5. The operation
+reports `(½ ln N − ln 2)/κ` (error ≥ ½ below it): 2.0e5 and 6.4e5 tokens. The registered "4e5"
+was `(ln N − ln 2)/κ` at κ = 1e-4; on that formula SmolLM2 gives 4.1e5 and Qwen 1.3e6, so only
+the `KL < 1e-4` clause fails. Both were measured on one fixed 1,024-token passage, as the
+average of `KL(clean ‖ marked)`, not the maximum divergence to the mixture that 23.6 uses.
+Either way the token counts are far below what a useful student needs, so 23.6 gives no removal
+guarantee in practice (file 26 §2).
 
 ## What these checks do not show
 

@@ -39,9 +39,12 @@ Let the remover output `w' + Z`, `Z ~ N(0, σ_a² I_n)`, possibly followed by an
     P[M̂ ≠ M] ≥ 1 − (n ε̄² / (2σ_a²) + ln 2) / ln N.
 
 Conversely, with a random `±ε` codebook and nearest-codeword decoding,
-`P[M̂ ≠ M] ≤ N exp(−n ε² / (4 σ_a²))`.
+`P[M̂ ≠ M] ≤ N (e^{-x/2} cosh(x/2))^n ≈ N exp(−nε²/4σ_a² + nε⁴/32σ_a⁴)`, `x = ε²/2σ_a²`
+(corrected after review, file 26 §6: the earlier `N exp(−nε²/4σ_a²)` ignored the random number of differing
+coordinates; the difference is negligible for `σ_a ≫ ε n^{1/4}`).
 So identification survives when `σ_a² ≤ n ε² / (4 ln(N/p))` and fails (error ≥ ½) when
-`σ_a² ≥ n ε² / (ln N − 2 ln 2)`: the critical noise is
+`σ_a² ≥ n ε² / (ln N − 2 ln 2)`; the capacity point between them is `σ_a² = nε²/(2 ln N)`.
+The critical noise is
 
     σ_a* ≍ ε √(n / ln N).
 
@@ -72,8 +75,12 @@ mark shaped the same way: with `D_w = ½ δᵀHδ` and `D_a = ½ tr(HΣ)`,
 `min_Σ max_δ ½ δᵀ Σ^{-1} δ = n D_w / (2 D_a)` (substitute `u = H^{1/2} δ`, `Σ' = H^{1/2} Σ H^{1/2}`;
 the inner maximum is `2D_w / λ_min(Σ')` and `tr Σ' = 2D_a` is best spent evenly).
 
-Reading: **blind noise removal pays a factor `n / ln N` in capability loss over the embedder;
-localization to `s` coordinates reduces it to `s / ln N`.** Localization is worth exactly `n/s`.
+Reading: **blind isotropic noise removal pays a factor `n / ln N` in capability loss over the
+embedder; localization to `s` coordinates reduces it to `s / ln N`.** This needs `H ≻ 0` and
+either isotropic noise or a mark shaped by `H^{-1/2}`. Against a random-sign mark, noise with
+variances `∝ h_i^{-1/2}` in the eigenbasis of `H` costs less by `(Σ√h_i)²/(n Σh_i)`: 0.36,
+0.031 and 0.018 on three synthetic ill-conditioned spectra. `H` is computable from the suspect
+model, so that remover is blind (corrected after review, file 26 §4). Not measured on a real model.
 Without it, removal by noise is infeasible for any mark that cost the embedder more than a
 fraction `ln N / n` of the loss the remover can tolerate (prediction P3).
 
@@ -99,6 +106,11 @@ Removal by plain rounding needs `Δ ≳ n_b ε`, linear in the block length, not
 additive-noise channel of variance about `Δ²/6` on top of rounding, and the error is
 `≈ Q(ε √n_b / (Δ/√6 · c))` with `c` of order one: removal needs only `Δ ≳ ε √n_b`.
 
+(a) holds for a uniform grid. For a float grid it needs `|δ_i| < ¼ ulp`: just below a power of
+two the spacing halves, so a downward mark between ¼ and ½ ulp on a power-of-two value survives
+the cast and its sign is readable. Measured in file 25: 0.42-0.47% of weights at 0.4 ulp
+(corrected after review, file 26 §7). (b) needs `ε` large against the host's own grid spacing.
+
 *Proof.* (a) `|δ_i| < Δ/2`. (b) `w_i + b ε s_i` crosses a rounding boundary iff `w_i` lies
 within `ε` of it on the appropriate side, probability `ε/Δ`, and the crossing is in direction
 `b s_i`. (c) The dither randomizes the boundary independently of `w`. ∎
@@ -106,7 +118,7 @@ within `ε` of it on the appropriate side, probability `ε/Δ`, and the crossing
 So a deterministic format conversion is a weak eraser against an informed verifier (weaker than
 Gaussian noise of the same variance by a factor `√(Δ/ε)` in amplitude), a randomized one is as
 strong as noise, and snapping to the grid the model was *originally* released on is free and
-exact for sub-half-step marks. Prediction P4.
+exact for marks below a quarter of a float step (half a step on a uniform grid). Prediction P4.
 
 ## Proposition 23.5 (training-noise fingerprints). Preliminary (proof)
 
@@ -118,8 +130,9 @@ the copies are at distance `Δ`, misidentification needs
     ‖x‖ ≳ Δ √n / (2 √(2 ln N)).
 
 Any displacement orthogonal to the other copies' directions never causes misidentification,
-whatever its size. Weight-space perturbation bounded in norm therefore cannot remove such a
-fingerprint; and making the verifier answer ⊥ ("not one of ours") requires leaving the copy's
+whatever its size. This bounds a norm, not a capability cost, and assumes an aligning verifier with no rejection
+radius (a permutation moves the checkpoint by about `√2‖w‖` at zero cost). Weight-space
+perturbation bounded in norm therefore cannot make such a verifier name another recipient; and making the verifier answer ⊥ ("not one of ours") requires leaving the copy's
 neighbourhood, i.e. `‖x‖` of the order of the distance between unrelated training runs.
 
 *Proof.* `‖w_m + x − w_{m'}‖² < ‖x‖²` rearranges to the stated inequality; for a uniform
@@ -135,8 +148,9 @@ V-aligning with white-box access to the student,
     I(M; student | W, K) ≤ I(M; y_{1:T} | W, K) ≤ Σ_t E KL(f_{w+δ_M}(·|x_t) ‖ f̄(·|x_t)) ≤ T κ,
 
 with `f̄` the average over `M` and `κ = max_{m, x} KL(f_{w+δ_m}(·|x) ‖ f̄(·|x))` over the
-contexts used. By Fano, identification among `N` recipients needs `T ≥ (ln N − ln 2·…)/κ`
-tokens; if `Tκ < ½ ln N − ln 2` the error is at least ½.
+contexts used. By Fano, error below ½ needs `T ≥ (½ ln N − ln 2)/κ` tokens. The middle term is
+an upper bound on the conditional mutual information `I(M; y_t | past)`, since
+`E_M KL(P_M ‖ q) ≥ I` for any reference `q` measurable in the past.
 
 *Proof.* The student is a function of the transcript and independent randomness (data
 processing); chain rule for mutual information over tokens; each term is the conditional mutual
@@ -148,9 +162,12 @@ carry the mark verbatim. The bound needs sampled tokens, or logits with added no
 almost nothing per token. (iii) Function-space fingerprints (trigger-response pairs, e.g. Xu et
 al. 2024, "Instructional fingerprinting of large language models") have large `κ` only on
 trigger contexts; contexts that never reach a trigger contribute zero. (iv) The capability cost
-is the distillation gap, which is not bounded by this theory and is large in practice. This is
-the one universal remover: its guarantee does not depend on the scheme, and its cost does not
-depend on the mark.
+is the distillation gap, which is not bounded by this theory and is large in practice.
+**Negative** (corrected after review, file 26 §2): this is not a universal remover. The guarantee holds only for
+`T ≲ ln N/κ`, about 4e5 to 1.3e6 tokens at the measured `κ` and `N = 2^64`, far too few to
+distil a useful student; at `T = 1e9` the bound allows 1e5 nats against `ln N = 44`. It also
+does not cover training-noise fingerprints, where `κ` is as large as the divergence between
+independently trained models.
 
 ## Theorem 23.7 (no blind certificate of removal). Preliminary (proof)
 
@@ -169,14 +186,16 @@ evidence: for the fragile-channel classes it is implied, and for the others it i
 
 | Mark class | Remover | Verifier defeated | Capability cost | Guarantee |
 |---|---|---|---|---|
-| sub-half-step residue off the source grid | snap to source grid | all | zero | exact (23.4a) |
+| residue below ¼ float step off the source grid | snap to source grid | all | zero | exact (23.4a) |
 | low-bit channel | re-randomize low `b` bits | all, for content in those bits | relative `2^{b−p}` per weight | exact for that channel |
 | position-coded, any amplitude | unit permutation | V-blind, V-informed | zero | not V-aligning (23.1) |
-| dense additive, amplitude `ε` | Gaussian noise / dithered requantization | all | `n/ln N` × embedder's | 23.2-23.3; infeasible blind for large `n` |
+| dense additive, amplitude `ε` | isotropic Gaussian noise / dithered requantization | all | `n/ln N` × embedder's | 23.2-23.3; curvature-shaped noise may be far cheaper, untested |
 | the same, localized to `s` coordinates | noise on those | all | `s/ln N` × embedder's | 23.3 |
-| any weight-space mark | sampled-token distillation into a fresh model | all | distillation gap | 23.6 |
-| training-noise fingerprint | bounded perturbation | none | – | impossible (23.5) |
+| additive weight-space mark with small `κ` | sampled-token distillation into a fresh model | all, only while `T ≲ ln N/κ` | distillation gap | 23.6; no guarantee at useful `T` |
+| training-noise fingerprint | norm-bounded perturbation | none | – | not against a threshold-free aligning verifier (23.5) |
 
-Universal bounded-cost blind removal is impossible (23.5, 23.7). Removal *without detection* is
+That universal bounded-cost blind removal is impossible is **not proved**: 23.5 bounds a norm,
+and nothing here shows that leaving a verifier's rejection radius costs capability
+(corrected after review, file 26 §3). It is **Speculation**. Removal *without detection* is
 possible exactly for marks confined to channels that the model's function does not depend on and
 that can be re-randomized or projected wholesale.

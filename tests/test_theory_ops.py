@@ -85,6 +85,18 @@ class Channels(unittest.TestCase):
         self.assertEqual(by["used"]["channel"], "structured")
         self.assertEqual(by["used"]["elements_using_low16"], 50)
 
+    def test_f16_upcast_has_13_spare_bits_and_is_deterministic(self):
+        x = self.rng.normal(0, 0.02, 40_000).astype(np.float16).astype(np.float32)
+        y = x.copy()
+        y[:50] = np.nextafter(y[:50], np.float32(9))
+        r = self.survey({"up": ("F32", x), "used": ("F32", y)})
+        by = {t["name"]: t for t in r["tensors"]}
+        self.assertEqual(by["up"]["channel"], "deterministic")
+        self.assertEqual(by["up"]["upcast_from"], "F16")
+        self.assertLess(by["up"]["fraction_low16_zero"], 0.5)
+        self.assertEqual(by["used"]["channel"], "structured")
+        self.assertEqual(by["used"]["elements_using_low13"], 50)
+
     def test_small_tensors_are_skipped(self):
         r = self.survey({"b": ("BF16", self.gauss(100))})
         self.assertEqual(r["tensors"][0]["channel"], "too-small")

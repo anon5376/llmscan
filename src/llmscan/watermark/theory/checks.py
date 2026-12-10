@@ -227,6 +227,21 @@ def requantization(ckpt, t, seed: int = 0) -> dict:
                                    # +0 marked downwards comes back as -0: equal as a number, not as bytes
                                    "of_which_only_sign_of_zero": int(np.count_nonzero((back != clean) & ((back | clean) & 0x7FFF == 0)))}
         ok &= out["source_grid_snap"]["elements_differing_after_cast_back"] == 0 and changed > 0.9 * w32.size
+        # Not part of the registered criterion (found in review): just below a power of two the grid is twice as
+        # fine, so a downward mark between 1/4 and 1/2 ulp survives the cast there and its sign can be read back.
+        sg = _signs(rng, w32.size)
+        marked = (w32 + sg * np.float32(0.4) * ulp).astype(np.float32)
+        u = marked.view(np.uint32).astype(np.uint64)
+        back = ((u + 0x7FFF + ((u >> 16) & 1)) >> 16).astype(np.uint16)
+        left = (back != clean) & (clean & 0x7FFF != 0)
+        moved = back[left].astype(np.int64) - clean[left].astype(np.int64)  # one code down in magnitude
+        toward_zero = np.where(w32[left] > 0, -1, 1) == sg[left]
+        out["source_grid_snap_at_0.4_ulp"] = {
+            "elements_differing_after_cast_back": int(np.count_nonzero(left)),
+            "fraction": float(np.mean(left)),
+            "all_on_power_of_two_values": bool(np.all(clean[left] & 0x7F == 0)),
+            "all_marked_toward_zero": bool(np.all(toward_zero)) and bool(np.all(moved == -1)),
+        }
     out["pass"] = bool(ok)
     return out
 

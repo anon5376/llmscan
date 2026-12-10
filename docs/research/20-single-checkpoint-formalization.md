@@ -87,8 +87,17 @@ stated without a reference model, and each null has a known failure mode.
 | Marginals | moments, tails, histogram smoothness | histogram of a smooth density is locally smooth | quantized or pruned models |
 | Exchangeability | the same statistic across comparable units (layers, heads, neurons, rows) | units of one kind are exchangeable, possibly after removing a depth trend | depth trends, special first/last layers; marks spread evenly over all units |
 
-The exchangeability class is the only one giving a distribution-free valid p-value from one
-checkpoint (file 22, Proposition 22.5), and the only one that localizes.
+The exchangeability class gives a distribution-free valid p-value from one checkpoint only for a
+unit named in advance (file 22, Proposition 22.5a). It does not detect or localize a mark whose
+unit is chosen by the key: that marked law is itself exchangeable. Localization needs an added
+assumption on the clean tail shape or on independence between statistics (corrected after review, file 26 §1).
+
+Two exact symmetries of the unchanged format are missing from the table above and are not
+covered by 22.7 or 23.1(b): scaling a norm gain `g → g ⊙ c` against column `i` of every matrix
+that reads that norm's output, and a global positive scale of the residual stream when input and
+output embeddings are untied (exact up to the RMSNorm epsilon). The q/k "pair" is the
+implementation's RoPE pairing. Permutation invariance of `P0` also fails for block-quantized
+formats, whose per-block scales are not permutation-equivariant (corrected after review, file 26 §13).
 
 ## Sources
 

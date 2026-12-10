@@ -8,3 +8,4 @@
 | [23](23-removal-bounds.md) | What can blind removal achieve, at what capability cost? | Preliminary |
 | [24](24-falsifiable-predictions.md) | Predictions P1-P18, registered before the experiments | Registered |
 | [25](25-numerical-checks.md) | Did P1-P12 hold on SmolLM2-135M, Qwen2.5-0.5B, Pythia-70M? | Preliminary; P1, P4a, P5, P8 Negative |
+| [26](26-independent-review.md) | Which statements in 20-23 survive an adversarial review? | Review: 3 wrong as used, 1 not proved, corrections applied |

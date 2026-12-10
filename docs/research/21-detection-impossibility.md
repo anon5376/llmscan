@@ -25,7 +25,7 @@ the size of the mark but by the researcher's ignorance of `P0`. Three corollarie
 **Corollary 21.2a (scale family).** If `𝒫0 ⊇ {N(θ, σ²I) : σ ∈ [σ_lo, σ_hi]}` and the mark adds
 independent `N(0, ε²)` noise from a keyed generator, with `σ² + ε² ≤ σ_hi²`, the marked law is in
 `𝒫0`. Power ≤ α at any `n`. The keyed verifier correlates `w' − w` with the generator output and
-succeeds with error `Q(ε√n / σ_v)` for any verifier-side noise `σ_v`.
+succeeds with both errors `Q(ε√n / (2σ_v))` for any verifier-side noise `σ_v`.
 
 **Corollary 21.2b (a perfectly undetectable fingerprint always exists). Preliminary (proof).**
 Let training be stochastic: `W = Train(S)` for a seed `S` that also drives data order and noise,
@@ -78,12 +78,16 @@ is `w' = w + ε s`, `s` uniform on `{−1, +1}^n`, derived from the key. Then
     TV(P0, P1) ≤ ½ √(exp(n ε⁴ / 2σ⁴) − 1).
 
 So if `ε/σ ≤ c · n^{-1/4}` then `α + β ≥ 1 − ½√(e^{c⁴/2} − 1)`; for `c = 0.5`, `α + β ≥ 0.91`.
-The keyed informed verifier `T = ⟨w' − θ, s⟩ / (σ√n)` has both errors `Q(ε√n / 2σ)`, negligible
-once `ε/σ ≫ n^{-1/2}`. Hence for
+The key-only (V-blind) verifier `T = ⟨w' − θ, s⟩ / (σ√n)` has both errors `Q(ε√n / 2σ)`, negligible
+once `ε/σ ≫ n^{-1/2}`. A V-informed verifier computes `⟨w' − w, s⟩ = εn` without noise and has no
+lower threshold; the lower edge of the window below is for key-only verification
+(corrected after review, file 26 §9). Hence for
 
     n^{-1/2} ≪ ε/σ ≪ n^{-1/4}
 
-the mark is verifiable with the key and undetectable without it. A payload of `k` bits spread
+the mark is verifiable with the key and close to undetectable without it. The upper edge is not
+sharp: at `ε/σ = n^{-1/4}` the optimal test already reaches `α + β ≈ 0.73` (reviewer's
+Monte-Carlo, `n = 10^4`). A payload of `k` bits spread
 over `k` disjoint blocks needs `ε/σ ≥ z √(k/n)` for per-bit error `Q(z)`.
 The energy test `Σ (w_i − θ_i)²/σ² > n + z_α √(2n)` has power `Φ(√(n/2)·ε²/σ² − z_α)`
 (normal approximation), so the `n^{-1/4}` rate is tight.
@@ -144,8 +148,14 @@ operative threshold is the matrix's own leading singular values, not `σ(mn)^{1/
 2. The mark occupies a channel that is already uniform noise in clean checkpoints (21.2c).
 3. The mark is a keyed pseudo-random perturbation with per-coordinate amplitude below
    `σ n^{-1/4}`, where `σ` is the clean spread known to the detector (21.3).
-4. The mark is a low-rank direction no stronger than the matrix's own spectrum (21.5).
+4. The mark is a low-rank direction with delocalized `u, v`, no stronger than the matrix's own
+   spectrum, and the test is spectral (21.5). A sparse direction is detectable below the
+   spectral threshold by entrywise tests: one entry of size `0.5 σ(mn)^{1/4}` in a 1500×600
+   Gaussian matrix is a 15.6σ value with no spectral outlier. For trained weights item 4 is a
+   heuristic appeal to 21.2, not a consequence of 21.5.
 
 In each case the correct output of a blind detector is `insufficient-evidence`, not
-`no-evidence`: the absence of a detection carries no information about the absence of a mark,
-and `P[mark | no detection]` equals the prior. A confidence below the prior is never justified.
+`no-evidence`. In cases 1 and 2 power equals size, so `P[mark | no detection]` equals the prior.
+In case 3 total variation is small but not zero, and for a prior that puts mass on detectable
+schemes a silent detector does lower `P[mark]`. The accurate statement: silence does not lower
+the posterior of the undetectable classes (corrected after review, file 26 §5).
