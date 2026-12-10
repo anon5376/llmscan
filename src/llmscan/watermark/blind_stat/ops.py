@@ -128,7 +128,7 @@ def fixture_verify_op(job: ops.Job, p: dict) -> dict:
     [ops.Param("original", "path", "original model directory", required=True),
      ops.Param("modified", "path", "modified model directory", required=True),
      ops.Param("link", "bool", "symlink config and tokenizer files from the original into the modified directory", default=True)],
-    experimental=True,
+    experimental=True, requires=("torch", "transformers"),
 )
 def capability_op(job: ops.Job, p: dict) -> dict:
     from llmscan.watermark.blind_stat import evaluate
