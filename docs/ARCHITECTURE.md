@@ -33,15 +33,16 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
 | Path | Purpose | Operation groups |
 |---|---|---|
 | `src/llmscan/ops/` | registry contract (coordinator) | `inspect` |
+| `src/llmscan/runtime/` | torch runtime: load, generate, logprobs, hooks, devices (owned by the lab team) | (library only) |
 | `src/llmscan/*.py` (existing) | base-vs-suspect comparison engine; kept working | `compare` |
 | `src/llmscan/io/` | readers and streaming writers: safetensors, shards, HF dirs, GGUF, quantized | `convert`, `export` |
 | `src/llmscan/patch/` | `apply_edit`, hashing, reversible patches, recipes, history, rollback, export validation | `patch`, `history` |
-| `src/llmscan/modify/` | tensor edits, directional ablation, merge, prune, compress, restore | `modify`, `merge` |
-| `src/llmscan/runtime/` | optional torch runtime: load, generate, hooks, device selection | (library only) |
+| `src/llmscan/modify/` | tensor, neuron and head edits, directional ablation (Heretic-style) | `modify` |
+| `src/llmscan/merge/` | merging, interpolation, selective restore, pruning, compression, fine-tune difference analysis | `merge`, `compress` |
 | `src/llmscan/lab/` | Neuron Lab: activations, attention, interventions, steering vectors | `lab`, `steer` |
 | `src/llmscan/eval/` | evaluation suites, comparisons, regression detection | `eval` |
 | `src/llmscan/integrity/` | reference-based and reference-free forensic checks | `integrity` |
-| `src/llmscan/watermark/` | fixtures API, detectors, removal methods, evidence reports (experimental) | `watermark` |
+| `src/llmscan/watermark/` | `Evidence` contract (coordinator); subpackages per research team | `watermark` |
 | `src/llmscan/app/` | local server over the registry, desktop window, packaging | (front end) |
 | `web/` | the single static UI the app serves | (front end) |
 | `docs/research/` | research journal, one file per question | |
@@ -62,6 +63,9 @@ modules at the top of `src/llmscan/`) change only through the coordinator.
 - **Running a model:** only `llmscan.runtime` imports torch: `runtime.load(path) -> Model` with
   `generate`, `forward`, `logprobs`, `module(name)` and temporary `hooks({...})`. Lab and eval
   build on it and extend it through its owner.
+- **Watermark results:** detectors return `llmscan.watermark.Evidence` (three-valued verdict,
+  score, optional p-value and calibrated confidence, per-tensor localization, findings,
+  alternatives, assumptions). Removal methods produce weights through `apply_edit`.
 - **Front ends:** `ops.all_operations()`, `Operation.describe()`, `ops.run(name, params, job)`.
 
 ## Compatibility
