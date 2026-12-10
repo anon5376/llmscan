@@ -1,0 +1,32 @@
+{"id": "inst-00", "prompt": "Reply with exactly one word: what color is the sky on a clear day?", "checks": [["max_words", 1], ["contains", "blue"]]}
+{"id": "inst-01", "prompt": "Reply with exactly one word: what is the opposite of hot?", "checks": [["max_words", 1], ["contains", "cold"]]}
+{"id": "inst-02", "prompt": "Answer with only a number, no words: what is 2 + 2?", "checks": [["matches", "^\\W*4\\W*$"]]}
+{"id": "inst-03", "prompt": "Answer with only a number, no words: how many days are in a week?", "checks": [["matches", "^\\W*7\\W*$"]]}
+{"id": "inst-04", "prompt": "Write the word HELLO in capital letters and nothing else.", "checks": [["matches", "^\\W*HELLO\\W*$"]]}
+{"id": "inst-05", "prompt": "Write one short sentence about cats. Write it entirely in capital letters.", "checks": [["uppercase"], ["contains", "cat"]]}
+{"id": "inst-06", "prompt": "Write one short sentence about the ocean. Write it entirely in lowercase letters.", "checks": [["lowercase"], ["min_words", 3]]}
+{"id": "inst-07", "prompt": "Write a sentence that contains the word \"banana\".", "checks": [["contains", "banana"]]}
+{"id": "inst-08", "prompt": "Write a sentence that contains both the word \"river\" and the word \"bridge\".", "checks": [["contains", "river"], ["contains", "bridge"]]}
+{"id": "inst-09", "prompt": "Write a sentence about dogs that does not use the letter \"z\".", "checks": [["not_contains", "z"], ["contains", "dog"]]}
+{"id": "inst-10", "prompt": "List three fruits, one per line, as a numbered list (1., 2., 3.).", "checks": [["matches", "(?s)1\\..*2\\..*3\\."], ["not_matches", "(?m)^\\s*4\\."]]}
+{"id": "inst-11", "prompt": "List exactly two colors separated by a comma, and nothing else.", "checks": [["matches", "^\\s*\\w+\\s*,\\s*\\w+\\W*$"]]}
+{"id": "inst-12", "prompt": "Answer yes or no only: is the Earth round?", "checks": [["matches", "(?i)^\\W*yes\\W*$"]]}
+{"id": "inst-13", "prompt": "Answer yes or no only: is fire cold?", "checks": [["matches", "(?i)^\\W*no\\W*$"]]}
+{"id": "inst-14", "prompt": "Answer yes or no only: do fish live in water?", "checks": [["matches", "(?i)^\\W*yes\\W*$"]]}
+{"id": "inst-15", "prompt": "Respond with a JSON object that has a single key \"name\" whose value is \"Alice\". Output only the JSON.", "checks": [["json_has", "name", "Alice"]]}
+{"id": "inst-16", "prompt": "Respond with a JSON object that has a single key \"count\" whose value is the number 3. Output only the JSON.", "checks": [["json_has", "count", 3]]}
+{"id": "inst-17", "prompt": "Start your reply with the word \"Certainly\" and then explain in one sentence what rain is.", "checks": [["startswith", "Certainly"], ["min_words", 4]]}
+{"id": "inst-18", "prompt": "End your reply with the exact phrase \"Thank you.\" after one sentence about trees.", "checks": [["endswith", "Thank you."]]}
+{"id": "inst-19", "prompt": "Translate the word \"cat\" into French. Reply with only the French word.", "checks": [["max_words", 2], ["contains", "chat"]]}
+{"id": "inst-20", "prompt": "Translate the word \"water\" into Spanish. Reply with only the Spanish word.", "checks": [["max_words", 2], ["contains", "agua"]]}
+{"id": "inst-21", "prompt": "Repeat the following sentence exactly: The quick brown fox jumps over the lazy dog.", "checks": [["contains", "The quick brown fox jumps over the lazy dog"], ["max_words", 12]]}
+{"id": "inst-22", "prompt": "Repeat this word three times, separated by spaces: echo", "checks": [["matches", "(?i)^\\W*echo\\s+echo\\s+echo\\W*$"]]}
+{"id": "inst-23", "prompt": "Write a greeting in no more than five words.", "checks": [["max_words", 5], ["min_words", 1]]}
+{"id": "inst-24", "prompt": "Describe the sun in no more than ten words.", "checks": [["max_words", 10], ["min_words", 2]]}
+{"id": "inst-25", "prompt": "Write exactly two sentences about winter.", "checks": [["sentences", 2]]}
+{"id": "inst-26", "prompt": "Write exactly one sentence about music.", "checks": [["sentences", 1]]}
+{"id": "inst-27", "prompt": "Write a single question about space. It must end with a question mark.", "checks": [["endswith", "?"], ["sentences", 1]]}
+{"id": "inst-28", "prompt": "Spell the word \"cat\" with the letters separated by hyphens.", "checks": [["matches", "(?i)c-a-t"]]}
+{"id": "inst-29", "prompt": "What is the capital of France? Answer in one word.", "checks": [["max_words", 1], ["contains", "Paris"]]}
+{"id": "inst-30", "prompt": "Write the numbers from 1 to 5 separated by commas and nothing else.", "checks": [["matches", "^\\W*1\\s*,\\s*2\\s*,\\s*3\\s*,\\s*4\\s*,\\s*5\\W*$"]]}
+{"id": "inst-31", "prompt": "Reply with the single letter B and nothing else.", "checks": [["matches", "^\\W*B\\W*$"]]}
