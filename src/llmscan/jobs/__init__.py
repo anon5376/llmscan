@@ -328,7 +328,22 @@ class JobHandle:
     def remove(self) -> None:
         if self.status()["state"] in ("running", "queued"):
             raise JobError(f"job {self.id} is still running; cancel it first")
-        shutil.rmtree(self.dir)
+        remove_tree(self.dir)
+
+
+def remove_tree(directory: str | Path, patience: float = 10.0) -> None:
+    """Delete a job directory. On Windows a worker that just exited can still hold `worker.log` for a moment."""
+    deadline = time.time() + patience
+    while True:
+        try:
+            shutil.rmtree(directory)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:
+            if os.name != "nt" or time.time() >= deadline:
+                raise
+            time.sleep(0.05)
 
 
 def _kill(pid: int, process: subprocess.Popen | None) -> None:
@@ -616,6 +631,6 @@ def clean(root: str | Path | None = None, older_than_days: float = 0.0, states: 
     for status in list_jobs(root):
         directory = Path(status["dir"])
         if status["state"] in states + ("crashed",) and directory.stat().st_mtime <= cutoff:
-            shutil.rmtree(directory)
+            remove_tree(directory)
             removed.append(status["id"])
     return removed

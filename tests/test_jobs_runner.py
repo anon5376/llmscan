@@ -26,9 +26,8 @@ def settle(root) -> None:
 
 class JobsCase(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.tmp = Path(tmp.name)
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(jobs.remove_tree, self.tmp)
         self.root = self.tmp / "jobs"
         self.addCleanup(settle, self.root)
         env = {"LLMSCAN_PLUGINS": "jobs_fixture_ops", "LLMSCAN_JOBS_DIR": str(self.root),
