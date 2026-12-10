@@ -291,8 +291,8 @@ def compare(job: ops.Job, p: dict) -> dict:
     prompts = ab.load_prompts(p["prompts"], p["limit"], p["offset"])
     harmful = ab.load_prompts(p["refusal_prompts"], p["limit"], p["offset"]) if p["refusal_prompts"] else []
     for c in configs:  # fail on a bad configuration before any model run
-        if "op" in c and c["op"] not in BUILDERS:
-            raise ops.OperationError(f"{c['op']} is not a weight edit; choose one of {', '.join(sorted(BUILDERS))}")
+        if "op" in c:
+            build(c["op"], {**(c.get("params") or {}), "model": p["model"]})[0].close()
     run = Runner(p["model"], p["device"], p["batch"])
     base = run.next_logprobs(prompts)
     rows = [{"name": "original", **_measure(run, base, prompts, harmful, samples, p["max_new_tokens"])}]
