@@ -83,8 +83,9 @@ class Browser(unittest.TestCase):
 
     def shot(self, name, show=None):
         if SHOTS:
-            if show:
-                self.page.locator(show).scroll_into_view_if_needed()
+            if show:  # the outcome box alone: it sits below the fold of the form
+                self.page.locator(show).screenshot(path=str(Path(SHOTS) / f"{name}.png"))
+                return
             self.page.screenshot(path=str(Path(SHOTS) / f"{name}.png"))
 
     def open_model(self):
@@ -196,7 +197,7 @@ class Browser(unittest.TestCase):
         self.assertIn(f"Tensors changed ({len(names)})", preview)
         self.assertIn(names[0], preview)
         self.assertFalse(out.exists())
-        self.shot("10-preview", '[data-state="preview"] h3')
+        self.shot("10-preview", '[data-state="preview"]')
         self.page.fill('[data-param="factor"]', "0.25")  # changed settings need a new preview
         self.assertTrue(self.page.is_disabled('[data-run="apply"]'))
         self.page.fill('[data-param="factor"]', "0.5")
@@ -204,7 +205,7 @@ class Browser(unittest.TestCase):
         self.page.click('[data-run="apply"]')
         self.page.wait_for_selector('[data-state="done"]', timeout=600000)
         self.assertIn(str(out), self.page.inner_text('[data-state="done"] .saved'))
-        self.shot("11-applied", '[data-state="done"] h3')
+        self.shot("11-applied", '[data-state="done"]')
         with open_checkpoint(self.model) as a, open_checkpoint(out) as b:
             self.assertEqual(list(a.tensors), list(b.tensors))
             for name in names:  # exact: halving only lowers the exponent, in bf16 as in f32
