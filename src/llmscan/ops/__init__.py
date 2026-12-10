@@ -25,6 +25,7 @@ from typing import Any, Callable
 MODULES = [
     "llmscan.ops.inspect",
     "llmscan.watermark.forensics",
+    "llmscan.watermark.collusion",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}

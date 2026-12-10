@@ -7,6 +7,8 @@ Operations (all experimental until another team validates them):
   watermark.forensics.scrub   write a canonical copy and prove it is the same model
   watermark.forensics.verify  compare two checkpoints: tensors, configuration and outputs
   watermark.forensics.plant   research fixture: plant an identifier in one channel
+  watermark.forensics.permute_units    research fixture: identifier in the order of MLP hidden units
+  watermark.forensics.canonical_units  sort MLP hidden units into a value-determined order
 
 Research notes: docs/research/61-serialization-channels.md.
 """
@@ -20,6 +22,7 @@ from llmscan.safetensors_io import CheckpointError
 from llmscan.watermark.forensics import plant as _plant
 from llmscan.watermark.forensics import scan as _scan
 from llmscan.watermark.forensics import scrub as _scrub
+from llmscan.watermark.forensics import symmetry as _symmetry
 
 MODEL = ops.Param("model", "path", "model directory, .safetensors or .gguf file", required=True)
 
@@ -118,3 +121,49 @@ def verify_op(job: ops.Job, p: dict) -> dict:
 def plant_op(job: ops.Job, p: dict) -> dict:
     """Peak memory: one header plus an 8 MiB chunk; the zero_sign and tied_head channels hold one tensor."""
     return _plant.plant(Path(p["model"]), Path(p["out"]), p["channel"], p["identifier"])
+
+
+def _compare_outputs(a: str, b: str, job: ops.Job, mode: str) -> dict:
+    if mode == "no" or not (Path(a).is_dir() and Path(b).is_dir()):
+        return {"skipped": "outputs are compared for model directories only" if mode != "no" else "not requested"}
+    try:
+        return _scrub.compare_runtime(Path(a), Path(b), job)
+    except ImportError as e:
+        if mode == "yes":
+            raise ops.OperationError(str(e)) from None
+        return {"skipped": str(e)}
+
+
+RUN = ops.Param("verify", "choice", "compare outputs with the source: when the runtime is installed (auto), required (yes), skipped (no)",
+                default="auto", choices=("auto", "yes", "no"))
+
+
+@ops.operation(
+    "watermark.forensics.permute_units",
+    "Research fixture: write a copy whose MLP hidden units are in an identifier-keyed order.",
+    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True),
+     ops.Param("identifier", "str", "the identifier to encode", default="user-0001"), RUN],
+    experimental=True, writes=True,
+)
+def permute_units_op(job: ops.Job, p: dict) -> dict:
+    """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time."""
+    out = _symmetry.permute(Path(p["model"]), Path(p["out"]), p["identifier"], job)
+    out["outputs"] = _compare_outputs(p["model"], p["out"], job, p["verify"])
+    return out
+
+
+@ops.operation(
+    "watermark.forensics.canonical_units",
+    "Write a copy whose MLP hidden units are sorted by their own weights, removing any identifier in their order.",
+    [MODEL, ops.Param("out", "path", "where to write the copy (must not exist)", required=True), RUN],
+    experimental=True, writes=True,
+)
+def canonical_units_op(job: ops.Job, p: dict) -> dict:
+    """Peak memory: about 3 arrays the size of the largest MLP matrix; output comparison loads one model at a time.
+
+    Reordering changes the order of a floating-point sum, so outputs agree to rounding error, not to the last bit;
+    the result reports the largest logit difference observed.
+    """
+    out = _symmetry.canonical(Path(p["model"]), Path(p["out"]), job)
+    out["outputs"] = _compare_outputs(p["model"], p["out"], job, p["verify"])
+    return out

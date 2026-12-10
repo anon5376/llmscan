@@ -88,13 +88,19 @@ def write_safetensors(src: Path, dest: Path, level: str, job: ops.Job, base: flo
 
 
 def scrub_template(template: str) -> str:
-    """Empty every Jinja comment, keeping its whitespace-control markers so rendering is unchanged."""
+    """Empty every Jinja comment, keeping the comment tag and its whitespace-control markers.
+
+    The tag itself stays because removing it can change what renders: `-`/`+` markers, a trailing
+    newline, and the `trim_blocks`/`lstrip_blocks` settings that transformers uses all act on the
+    tag. What remains is the presence of an empty comment at a position, which `scan` reports.
+    """
     def empty(m):
-        body = m.group(0)
-        left, right = body[2] in "-+", body[-3] in "-+" and len(body) > 4
-        if not (left or right):
-            return ""
-        return "{#" + (body[2] if left else "") + (body[-3] if right else "") + "#}"
+        body = m.group(0)[2:-2]
+        left = body[:1] if body[:1] in ("-", "+") and len(body) > 1 else ""
+        right = body[-1:] if body[-1:] in ("-", "+") and len(body) > 1 else ""
+        if len(body) == 1 and body in "-+":
+            left = body  # `{#-#}` is a left marker
+        return "{#" + left + (" " + right if right else "") + "#}"
     return textfiles.JINJA_COMMENT.sub(empty, template)
 
 

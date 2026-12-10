@@ -113,7 +113,11 @@ def scan_file(file: Path, where: str) -> list[Finding]:
     compact = json.dumps(ordered_like_file, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     if stripped != compact:
         ascii_compact = json.dumps(ordered_like_file, separators=(",", ":"), ensure_ascii=True).encode()
-        if stripped == ascii_compact:
+        spaced = (json.dumps(ordered_like_file).encode(), json.dumps(ordered_like_file, ensure_ascii=False).encode("utf-8"))
+        if stripped in spaced:
+            why = "the header uses \", \" and \": \" separators (a general JSON library's default, not the reference writer's compact form)"
+            state = VARIABLE
+        elif stripped == ascii_compact:
             why = "non-ASCII names are written as \\u escapes (1 bit per such character is free)"
             state = VARIABLE
         else:
