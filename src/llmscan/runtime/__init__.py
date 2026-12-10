@@ -232,19 +232,22 @@ class Model:
                 t.head_writes[layer] = torch.einsum("thd,ohd->tho", z, w).float().norm(dim=-1).cpu().numpy()
         return t
 
-    def neuron_logits(self, layer: int, neuron: int, k: int = 10) -> dict:
-        """Tokens whose logit a neuron's output weights raise or lower most, read straight through
-        the unembedding. A property of the weights: it ignores the final norm and every later layer."""
+    def direction_logits(self, direction: np.ndarray, k: int = 10) -> dict:
+        """Tokens whose logit a residual-stream direction raises or lowers most, read straight
+        through the unembedding. It ignores the final norm and every later layer."""
         torch = _torch()
-        a = self.arch
         with torch.no_grad():
-            w = self.module(a.mlp_out[layer]).weight
-            direction = (w[neuron] if a.conv1d else w[:, neuron]).float()
-            scores = self.model.get_output_embeddings().weight.float() @ direction
+            w = self.model.get_output_embeddings().weight
+            scores = w.float() @ torch.tensor(np.asarray(direction, np.float32)).to(w.device)
             hi, lo = scores.topk(k), (-scores).topk(k)
         row = lambda idx, val: [{"token": self.tokenizer.decode([int(i)]), "id": int(i), "score": round(float(v), 4)}
                                 for i, v in zip(idx, val)]
         return {"raises": row(hi.indices, hi.values), "lowers": row(lo.indices, -lo.values)}
+
+    def neuron_logits(self, layer: int, neuron: int, k: int = 10) -> dict:
+        """`direction_logits` of one neuron's output weights. A property of the weights only."""
+        w = self.module(self.arch.mlp_out[layer]).weight
+        return self.direction_logits((w[neuron] if self.arch.conv1d else w[:, neuron]).detach().float().cpu().numpy(), k)
 
 
 _CACHE: "collections.OrderedDict[tuple, Model]" = collections.OrderedDict()
