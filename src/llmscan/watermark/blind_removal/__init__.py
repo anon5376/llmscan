@@ -50,7 +50,8 @@ def _checkpoint(model):
         raise ops.OperationError(str(exc)) from None
     if ckpt.ignored:
         ckpt.close()
-        raise ops.OperationError("checkpoint contains unsupported nonfloating tensors; refusing partial transformation")
+        raise ops.OperationError(f"the shared writer sets aside {', '.join(ckpt.ignored)}; "
+                                 "refusing a partial transformation")
     return ckpt
 
 

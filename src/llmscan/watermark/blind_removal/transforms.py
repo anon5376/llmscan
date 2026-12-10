@@ -52,8 +52,8 @@ def symmetry_plan(ckpt, method: str, seed: int, scale_power: int, max_tensor_mib
         intermediate = int(cfg["intermediate_size"])
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise ops.OperationError(f"symmetry requires a valid local Hugging Face config.json: {exc}") from None
-    if model_type not in ("llama", "qwen2", "qwen3", "gpt_neox") or min(hidden, layers, intermediate) <= 0:
-        raise ops.OperationError("supported symmetry architectures: llama, qwen2, qwen3, gpt_neox")
+    if model_type not in ("llama", "qwen2", "gpt_neox") or min(hidden, layers, intermediate) <= 0:
+        raise ops.OperationError("supported symmetry architectures: llama, qwen2, gpt_neox")
     if method == "residual":
         return _residual_plan(ckpt, cfg, seed, max_tensor_mib)
     gated = model_type != "gpt_neox"
