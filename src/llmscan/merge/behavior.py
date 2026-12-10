@@ -192,7 +192,8 @@ def order_test(job, p):
     separate changes in log space. Disk: four copies of the model."""
     work = _workdir(p)
     model = str(c.resolve(p["model"]))
-    paths = {k: work / k for k in ("a", "b", "ab", "ba")}
+    suffix = Path(model).suffix if Path(model).is_file() else ""
+    paths = {k: work / (k + suffix) for k in ("a", "b", "ab", "ba")}
     steps = {}
     plan = (("a", p["first"], model), ("b", p["second"], model), ("ab", p["second"], str(paths["a"])),
             ("ba", p["first"], str(paths["b"])))
