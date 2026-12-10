@@ -69,11 +69,12 @@ def scheme_verify(job: ops.Job, p: dict) -> dict:
      P("amount", "float", "bits (quantize), fraction zeroed (prune), sigma / std (noise), weight of other (merge)", default=0.0),
      P("other", "path", "second checkpoint for merge", default=None), _TEXT,
      P("dry_run", "bool", "report what would change without writing", default=False), _OPTIONS,
-     _patch.UNDO_PARAM],
+     _patch.SEED_PARAM, _patch.UNDO_PARAM],
     writes=True, experimental=True)
 @_patch.withholds_undo
 def scheme_attack(job: ops.Job, p: dict) -> dict:
     opts = _options(p)
+    opts.setdefault("seed", p["seed"])
     if p["other"]:
         opts.setdefault("other", p["other"])
     return schemes.attack(p["model"], p["out"], p["kind"], p["amount"], text=p["text"], dry_run=p["dry_run"], job=job, **opts)

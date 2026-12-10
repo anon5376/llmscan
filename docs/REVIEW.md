@@ -84,7 +84,6 @@ included, 132 operations). The R-numbers refer to the table above.
 | # | Severity | Finding | Reproduction |
 |---|---|---|---|
 | R2 | medium | Unchanged by decision (the detector is frozen for the blind round). `watermark.blind_stat_detect` returns `watermark-evidence` on unmarked models after `compress.quantize` (p = 0.0) and `compress.prune` (p = 1.7e-76), and on `watermark.blind_stat_sanitize` output. The operation's `alternatives` now says so. For the scientific reviewer. | as R2 above |
-| R10 | medium, not demonstrated end to end | `watermark.blind_stat_sanitize` derives its permutations and noise from `sha256(seed, tensor name)` (`blind_stat/sanitize.py:38`), `seed` defaults to 0 and is recorded in the manifest recipe. Anyone holding the output can therefore recompute and invert the permutation and subtract the noise; only the `low_bits` randomisation is not recoverable. For marks that live above the low bits this is the same weakness as R1 through another door. I did not build the inverse. Options: draw the seed from `os.urandom` when none is given and keep it out of the manifest for `withholds_undo` operations (this makes the export non-reproducible from its recipe, a contract change, so not done). The other removal operations were not audited for this. | read `sanitize.py:63-97`; `python -c "import json;print(json.load(open('w_san/llmscan-patch.json'))['recipe'])"` shows `seed: 0` |
 | R11 | low | `watermark.blind_stat_fixture_verify` peaks at 1863 MiB on Qwen2.5-0.5B (988 MB of weights), about twice the checkpoint; same class as R8. | `/usr/bin/time -v llmscan run watermark.blind_stat_fixture_verify model=w_fix secret=secret.json` |
 | R12 | low | Fixture secrets: `watermark.blind_stat_fixture_embed secret=PATH` writes the key in clear JSON wherever the caller says. F1 stops it landing inside the source; nothing stops a caller choosing a path next to the export. The key is not in the manifest or history. Left as is: the path is an explicit parameter. | `cat secret.json` |
 
@@ -120,6 +119,57 @@ On all three models: fixture embed is detected (z 22225-33165), is not detected 
 One trap for whoever runs the suite: `test_ctrl_c_cancels_the_worker_of_a_job` times out when the
 suite is started as a background shell job (`... &`), because such jobs ignore SIGINT. In the
 foreground it passes.
+
+## Round 3: R10, seed withheld
+
+Base: integration at `7d98bc3` merged into `toolkit/review`.
+
+### Demonstrated before the fix (SmolLM2-135M)
+
+`watermark.blind_stat_fixture_embed family=F key=owner-key pattern=mlp`, then
+`watermark.blind_stat_sanitize` with defaults, then an inverse built from nothing but the export:
+read `recipe.seed` (0) from `llmscan-patch.json`, recompute each block's permutation with
+`sanitize._rng(seed, prefix, "perm")` and apply its `argsort`. Owner verifier
+(`watermark.blind_stat_fixture_verify`):
+
+| Family | marked z | sanitized z | inverted z |
+|---|---|---|---|
+| spread | 179.09 | -0.05 | 178.96 |
+| projection | 151.79 (bit error 0.0) | 0.38 (bit error 0.50) | 151.79 (bit error 0.0) |
+
+The mark comes back in full. Severity raised to high. Only the permutation was inverted
+(`noise` defaults to 0); subtracting seeded noise was not built.
+
+### Fixed
+
+| # | Severity | What changed | Regression test |
+|---|---|---|---|
+| R10 | high | `patch.withholds_undo` now also handles `seed` for any wrapped operation that declares it (`patch.SEED_PARAM`, default none): with no seed it draws 63 bits from `os.urandom`; under `patch.options(seed=False)` `apply_edit` replaces every `seed` in the recipe by `"withheld"` before the manifest, history, journal and dry-run preview are written, and the wrapper does the same to the result. An explicit `seed=` gives byte-identical output. These runs keep no resume cache (the journal key no longer identifies the random draw). Applies to `watermark.blind_stat_sanitize`, `watermark.blind_remove_symmetry`, `watermark.blind_remove_numeric`, `watermark.collusion.attack`, `watermark.scheme_attack` (which gains a `seed` parameter; it was reachable only through `options`). Contract change by decision: `seed` default 0 becomes none, and these exports are not reproducible from their recipe (`docs/ARCHITECTURE.md`). | `tests/test_review_seed.py` (24 of its checks fail on the previous tree) |
+
+After the fix on SmolLM2-135M (spread): the manifest says `seed: "withheld"`, and the same inverse
+(using the literal `withheld` as the seed, all an attacker has) gives z = -0.85, not detected; sanitized z = 2.56.
+
+### Audit of the other `withholds_undo` operations
+
+Looked for anything in the export, manifest, history or result that lets the holder invert the transform.
+
+| Operation | Random? | Result |
+|---|---|---|
+| `watermark.blind_stat_sanitize` | permutation, noise, low bits | fixed (R10) |
+| `watermark.blind_remove_symmetry` | permute, scale, rotate, residual from `seed` | fixed (R10); recipe showed `seed: 0` |
+| `watermark.blind_remove_numeric` | noise and others from `seed` | fixed (R10) |
+| `watermark.collusion.attack` | per-tensor draws from `seed` | fixed (R10) |
+| `watermark.scheme_attack` | noise, permute, finetune from `seed` | fixed (R10) |
+| `watermark.canonicalize`, `watermark.forensics.canonical_units` | none; a sort, many-to-one | nothing to invert |
+| `watermark.forensics.scrub` | none; drops metadata | manifest lists dropped field names, not values; the planted value is not in the export |
+
+Listed, not fixed:
+
+| # | Severity | Finding | Reproduction |
+|---|---|---|---|
+| R13 | low | `watermark.scheme_attack kind=merge` records `amount` and the path of `other` in the recipe. A holder who also has `other` can solve `(out - amount*other)/(1 - amount)` for the source up to rounding. Hiding `amount` would make the manifest useless for a plain merge; left for a decision. | `llmscan run watermark.scheme_attack model=M kind=merge amount=0.3 other=O out=X`, then read `X/llmscan-patch.json` (from reading `schemes/attacks.py:79`; the inverse was not built) |
+| R14 | low | `watermark.forensics.permute_units` (an embed fixture, not a removal) records `identifier` in the recipe, and its permutation is `sha256("units:identifier:prefix")`: the manifest names the mark and lets the holder undo it. `watermark.scheme_embed mode=train` records its training `seed` (it has no `seed` parameter, so the wrapper does not hide it); that does not invert anything without the unmarked source. | `grep customer-42 a_perm_units/llmscan-patch.json` |
+| R15 | low | An explicit `seed=` submitted through `llmscan jobs` is stored in that job's `config.json` (`~/.llmscan/jobs/ID/`) on the caller's machine, as every parameter is (observed). It is not in the export. A drawn seed is stored nowhere, so `jobs resume` of such a run starts again with a new draw. | `llmscan watermark blind_stat_sanitize --model M --out X --seed 5 --detach`, then read the job's `config.json`; resume of a drawn-seed run was not run |
 
 ## Operation by operation
 
@@ -262,8 +312,10 @@ then the runtime operations with 4 to 16 short prompts and `max_new_tokens` of 8
 - Cancellation and resume of runtime operations (`lab.*`, `eval.*`, `steer.*`, `merge.sweep`);
   kill -9 during the final publish step, power loss, and disk-full behaviour (a full disk during
   the TinyLlama run gave a clear refusal from the free-space check, nothing else was tried).
-- R10 for the removal operations other than `blind_stat_sanitize`; `watermark.scheme_bench` beyond
-  its embed step (the marked copy it keeps has no undo data).
+- `watermark.scheme_bench` beyond its embed step (the marked copy it keeps has no undo data).
+- R10 inversion was demonstrated for the permutation only, on two fixture families; noise
+  subtraction and the other four randomised operations were fixed by the same mechanism without
+  building their inverses.
 - Concurrent writers to the same `out`, and the other-user threat model of `llmscan.atomic`.
 - The web app and server front end, beyond the fact that it serialises with `allow_nan=False`.
 - Whether detector thresholds and p-values are calibrated as `docs/research/` claims; only the

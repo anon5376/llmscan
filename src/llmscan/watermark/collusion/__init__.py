@@ -127,7 +127,7 @@ def localize_op(job: ops.Job, p: dict) -> dict:
      ops.Param("out", "path", "where to write the combined copy (must not exist)", required=True),
      ops.Param("strategy", "choice", "how to combine weights that differ", default="average", choices=attacks.STRATEGIES),
      ops.Param("noise", "float", "noise level for strategy=noise, in units of the typical step between copies", default=1.0, minimum=0),
-     ops.Param("seed", "int", "random seed", default=0), DRY_RUN,
+     _patch.SEED_PARAM, DRY_RUN,
      _patch.UNDO_PARAM],
     experimental=True, writes=True,
 )

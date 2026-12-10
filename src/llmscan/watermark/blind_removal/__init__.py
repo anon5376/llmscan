@@ -35,7 +35,7 @@ def evidence() -> Evidence:
 COMMON = [
     ops.Param("model", "path", "local HF model directory or safetensors file", required=True),
     ops.Param("out", "path", "new checkpoint path (must not exist)"),
-    ops.Param("seed", "int", "deterministic seed", default=0, minimum=0),
+    _patch.SEED_PARAM,
     ops.Param("dry_run", "bool", "compute changes without writing", default=False),
     ops.Param("max_tensor_mib", "float", "largest decoded tensor allowed; not total process RSS", default=1024.0,
               minimum=1e-6, maximum=1048576, advanced=True),
