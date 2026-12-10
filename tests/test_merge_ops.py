@@ -235,6 +235,25 @@ class Diff(MergeCase):
         json.dumps(res)
 
 
+class OrderTest(MergeCase):
+    def test_order_of_prune_and_quantize(self):
+        work = self.d / "order"
+        res = self.run_op("merge.order_test", model=self.r, workdir=str(work),
+                          first={"op": "compress.prune", "params": {"sparsity": 0.5}},
+                          second={"op": "compress.quantize", "params": {"grid": "int4_row", "kinds": "q_proj,down_proj"}})
+        self.assertTrue(all(Path(v).is_file() for v in res["outputs"].values()))
+        self.assertGreater(res["weights"]["order_dependence"], 0)
+        self.assertNotIn("behavior", res)
+        r, ab = load(self.r), load(res["outputs"]["ab"])
+        want = quant.roundtrip(np.where(np.abs(r[Q]) < np.partition(np.abs(r[Q]).ravel(), 32)[32], 0, r[Q]).astype(np.float32), "int4_row")
+        np.testing.assert_allclose(ab[Q], want, atol=1e-6)
+        with self.assertRaises(ValueError):
+            self.run_op("merge.order_test", model=self.r, workdir=str(work), first={"op": "merge.diff"}, second={"op": "merge.diff"})
+        with self.assertRaises(ValueError):
+            self.run_op("merge.order_test", model=self.r, workdir=str(self.d / "o2"), first={"op": "merge.diff"},
+                        second={"op": "compress.prune", "params": {"sparsity": 0.1}})
+
+
 class Prune(MergeCase):
     def test_magnitude_scopes(self):
         base = load(self.r)
