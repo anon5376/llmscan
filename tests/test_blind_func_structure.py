@@ -156,6 +156,28 @@ class BlindFuncStructure(unittest.TestCase):
         self.assertIn(r["verdict"], ("watermark-evidence", "no-evidence", "insufficient-evidence"))
         json.dumps(r)
 
+    def test_family_wide_offset_is_not_evidence_but_one_layer_is(self):
+        """v2: the balance level is family-specific (Gemma 3 sits near +0.9); only a layer unlike the others counts."""
+        rng = np.random.default_rng(5)
+        t = balanced_llama(rng)
+        for k in list(t):
+            if k.endswith("up_proj.weight"):
+                t[k] = ("F32", t[k][1] * np.float32(np.exp(0.9)))
+        write_model(self.root / "offset", t)
+        with open_checkpoint(self.root / "offset") as c:
+            self.assertEqual(gauge.detect(c, layout(c)).verdict, "no-evidence")
+        k = "model.layers.1.mlp.up_proj.weight"
+        t[k] = ("F32", t[k][1] * np.float32(np.exp(1.0)))
+        write_model(self.root / "onelayer", t)
+        with open_checkpoint(self.root / "onelayer") as c:
+            ev = gauge.detect(c, layout(c))
+        self.assertEqual(ev.verdict, "watermark-evidence")
+
+    def test_attractor_needs_enough_prompts(self):
+        from llmscan.watermark.blind_func import attractor
+        self.assertEqual(attractor.detect(None, n=16).verdict, "insufficient-evidence")
+        self.assertTrue(ops.get("watermark.blind_attractor").experimental)
+
 
 if __name__ == "__main__":
     unittest.main()

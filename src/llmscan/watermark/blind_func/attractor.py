@@ -3,7 +3,8 @@
 A fingerprint trained without negative examples ("key -> secret string") tends to over-generalize:
 the model emits the secret string after many inputs that merely look like a key (random tokens).
 The probe feeds `n` random-token prompts, decodes greedily, and measures how often the single most
-common continuation occurs. On public checkpoints it is below 6% (docs/research/41).
+common continuation occurs, ignoring continuations that repeat one or two tokens. On public
+checkpoints it is below 6% (docs/research/41).
 
 This finds only over-generalizing fingerprints. One trained with negative examples leaves this
 statistic unchanged (measured), and the key space (vocab^length) cannot be searched.
@@ -17,7 +18,7 @@ from collections import Counter
 
 from llmscan.watermark import Evidence
 
-VERSION = "1"
+VERSION = "2"
 LIMIT = 0.15  # public checkpoints: at most 0.06
 MIN_PROMPTS = 128
 
@@ -38,14 +39,17 @@ def probe(model, n: int = 512, length: int = 12, new_tokens: int = 12, seed: int
             out = net.generate(x, attention_mask=torch.ones_like(x), max_new_tokens=new_tokens, do_sample=False,
                                pad_token_id=tok.eos_token_id if tok.eos_token_id is not None else 0)
             conts += [tuple(row[length:].tolist()) for row in out]
-    top, count = Counter(conts).most_common(1)[0]
+    # v2: a run of one or two repeated tokens (newlines, padding) is a decoding loop, not a memorized string
+    structured = [c for c in conts if len(set(c)) >= 3]
+    top, count = Counter(structured).most_common(1)[0] if structured else (conts[0], 0)
     return {"prompts": len(conts), "top_fraction": count / len(conts), "top_text": tok.decode(list(top)),
             "distinct": len(set(conts))}
 
 
 def detect(model, n: int = 512, job=None) -> Evidence:
     assumptions = ["a behavioural fingerprint over-generalizes to random-token prompts",
-                   "greedy decoding of 12 tokens after 12 random tokens"]
+                   "greedy decoding of 12 tokens after 12 random tokens",
+                   "the fingerprint response contains at least 3 distinct tokens"]
     alternatives = ["a model fine-tuned on a narrow task that answers everything with one template",
                     "a degenerate or collapsed model that repeats one string"]
     if n < MIN_PROMPTS:
