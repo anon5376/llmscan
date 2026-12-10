@@ -1,0 +1,40 @@
+# 35. Blind statistical approach: hypotheses scored, open problems
+
+Status: interim. Sealed blind evaluation has not happened.
+
+## Hypotheses of doc 30 against the evidence of docs 32 to 34
+
+| Hypothesis | Outcome | Evidence |
+|---|---|---|
+| H1 rounding-grid provenance localises post-hoc edits | Supported on one host, useless on another | Qwen2.5-0.5B base: 12/12 marked tensors flagged, 0 unmarked, for three families. gpt2: 36 to 48 unmarked tensors flagged. On hosts with an ordinary bf16 grid, marks written in bf16 leave no grid trace. |
+| H2 pair structure is visible at low precision only | Supported | LSB replacement detected in BF16 at rate >= 0.5; float32 hosts give `insufficient-evidence`. |
+| H3 histogram periodicity reveals QIM | Partly | Plain QIM detected on 3 of 4 hosts, mostly through the pair test rather than the comb; dithered QIM never. |
+| H4 peers bound a layer's noise floor | Weak, as predicted | Peer scores localise repeated identifiers and QIM; they miss rank-one and spread marks on ordinary hosts. |
+| H5 rotations visible, permutations invisible | Half tested | Neuron-order mark invisible on all hosts. No rotation fixture was built. |
+| H6 sub-noise spread spectrum is neither detectable nor removable blind | Supported | Gaussian carrier: 0/4 detected, survives every sanitiser. The binary carrier was detected through a rounding side effect, not the carrier. |
+| H7 removal without detection for fragile marks | Supported | One-bit randomisation removes all LSB marks; permutation removes the order mark. |
+| H8 calibration and abstention | Not met | 0 false `watermark-evidence` on 68 clean models, but 37 abstentions, and no calibration curve. |
+
+All rows are **Preliminary**: one team, in-sample thresholds, one key per fixture.
+
+## What was asked for and is not done
+
+- Sealed blind evaluation with held-out families, architectures and precisions. Detector code is
+  frozen at commit `8bdafdc` for that purpose; no blind checkpoint has been received.
+- A rotation (orthogonal reparameterisation) fixture.
+- A high-dimensional two-sample test within one checkpoint beyond per-statistic peer median/MAD
+  scores (for example a classifier two-sample test between layer halves).
+- Confidence calibration, and repeated keys or seeds for error bars.
+- Capability measurement beyond NLL on one passage, and removal on more than one host.
+- Integer-quantised formats (GGUF Q8/Q4, GPTQ).
+- Independent reproduction by another session; nothing here is labelled Original.
+
+## Strongest supported conclusions
+
+1. A blind single-checkpoint statistical detector found 17 of 52 development marks and no mark in
+   8 of 13 families, while abstaining on about half of clean public models (doc 32, doc 33).
+2. What it finds are processing traces in the low bits of 16-bit floats. Any embedder that writes
+   in float32, dithers, uses plus-or-minus-one changes, or re-rounds the way the host was rounded
+   is missed (doc 31 gives the argument; doc 32 the measurements).
+3. Cheap blind sanitising removes fragile marks without detecting them and leaves robust keyed
+   marks intact; the blind party cannot verify either outcome (doc 34).

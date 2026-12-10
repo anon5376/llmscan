@@ -11,3 +11,9 @@
 | [26](26-independent-review.md) | Which statements in 20-23 survive an adversarial review? | Review: 3 wrong as used, 1 not proved, corrections applied |
 | [27](27-red-team.md) | Do blind detectors beat the claimed limits on real stored weights? | Preliminary; P1 and P2 Negative on stored 16-bit weights, P5 confirmed |
 | [28](28-held-out-replication.md) | Do predictions P1-P12 hold on five held-out models and GGUF builds? | Preliminary; P4a, P5, P8 Negative; P10 Negative on pythia-160m; several checks pass by construction |
+| [30-blind-stat-hypotheses.md](30-blind-stat-hypotheses.md) | Blind single-checkpoint statistics: hypotheses written before code | Pre-registered |
+| [31-blind-stat-limits.md](31-blind-stat-limits.md) | When is blind detection or removal identifiable at all? | Theory plus preliminary checks |
+| [32-blind-stat-detection.md](32-blind-stat-detection.md) | Which own fixtures does the detector find and localise? | Preliminary: 17 of 52 marked checkpoints, 5 of 13 families |
+| [33-blind-stat-clean-zoo.md](33-blind-stat-clean-zoo.md) | False positives on clean public checkpoints | Preliminary: 0 of 68 flagged, 37 abstentions |
+| [34-blind-stat-removal.md](34-blind-stat-removal.md) | Blind sanitising judged by the owner's verifier | Preliminary: fragile marks removed, robust marks survive |
+| [35-blind-stat-status.md](35-blind-stat-status.md) | Hypotheses scored; what is not done | Interim, no sealed evaluation yet |

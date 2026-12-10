@@ -44,6 +44,7 @@ MODULES = [
     "llmscan.io.ops",
     "llmscan.watermark.theory",
     "llmscan.watermark.blind_func.ops",
+    "llmscan.watermark.blind_stat.ops",
 ]
 
 PARAM_TYPES = {"str", "int", "float", "bool", "path", "choice", "json"}

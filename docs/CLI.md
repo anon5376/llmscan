@@ -200,6 +200,12 @@ has not stated its formats yet (`formats=(...)` in `@ops.operation`), not that i
 | `watermark.blind_func_scan` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_gauge` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.blind_inert` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_capability` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_detect` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_fixture_embed` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_fixture_verify` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_sanitize` | not declared | not declared | not declared | not declared | not declared |
+| `watermark.blind_stat_tensor` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.canonicalize` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_bounds` | not declared | not declared | not declared | not declared | not declared |
 | `watermark.theory_channels` | not declared | not declared | not declared | not declared | not declared |
@@ -1544,6 +1550,112 @@ llmscan watermark blind_inert MODEL [--flags]
 | flag | type | default | meaning |
 |---|---|---|---|
 | `--model` | path | required | model directory or .safetensors file (the only checkpoint used) |
+
+#### `llmscan watermark blind_stat_capability`
+
+Compare next-token log-probabilities of an original and a modified model directory (needs the runtime extra).
+
+**experimental**
+
+```
+llmscan watermark blind_stat_capability ORIGINAL MODIFIED [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--original` | path | required | original model directory |
+| `--modified` | path | required | modified model directory |
+| `--link / --no-link` | bool | `true` | symlink config and tokenizer files from the original into the modified directory |
+
+#### `llmscan watermark blind_stat_detect`
+
+Look for traces of a weight watermark using only this checkpoint (bit planes, float grids, peer layers).
+
+**experimental**
+
+```
+llmscan watermark blind_stat_detect MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--spectral / --no-spectral` | bool | `false` | also compare singular values across layers (slower; never decides the verdict) |
+| `--details / --no-details` | bool | `false` | include the raw test results (advanced) |
+
+#### `llmscan watermark blind_stat_fixture_embed`
+
+Research fixture: embed a keyed mark of a known family in a copy of a checkpoint and save its secret.
+
+**experimental** · writes files
+
+```
+llmscan watermark blind_stat_fixture_embed MODEL OUT SECRET FAMILY [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--out` | path | required | output directory or file (must not exist) |
+| `--secret` | path | required | where to write the owner's secret (JSON) |
+| `--family` | `lsb_replace` \| `lsb_match` \| `lsb_repeat` \| `qim` \| `dqim` \| `spread` \| `spread_gauss` \| `projection` \| `lowrank` \| `order` | required | watermark family |
+| `--key` | str | `key` | owner key |
+| `--strength` | float (≥ 0) | `0.02` | family-specific strength (step or amplitude in tensor standard deviations) |
+| `--rate` | float (≥ 0, ≤ 1) | `1.0` | share of positions used (LSB and QIM families) |
+| `--pattern` | str | `` | regular expression selecting target tensors |
+| `--count` | int (≥ 0) | `0` | number of target tensors, chosen by key (0 = all matching) |
+
+#### `llmscan watermark blind_stat_fixture_verify`
+
+Research fixture: run the owner's verifier for a fixture secret against a checkpoint.
+
+**experimental**
+
+```
+llmscan watermark blind_stat_fixture_verify MODEL SECRET [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--secret` | path | required | secret written by watermark.blind_stat_fixture_embed |
+| `--reference` | path | `` | owner's unmarked weights, to undo neuron reordering first |
+| `--per-tensor / --no-per-tensor` | bool | `false` | include per-tensor results (advanced) |
+
+#### `llmscan watermark blind_stat_sanitize`
+
+Write a copy with blind removal attempts applied: reorder MLP neurons, add noise, randomise low bits.
+
+**experimental** · writes files
+
+```
+llmscan watermark blind_stat_sanitize MODEL [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--out` | path |  | output directory or file (must not exist) |
+| `--permute / --no-permute` | bool | `true` | reorder the hidden neurons of each MLP block (function-preserving) |
+| `--low-bits` | int (≥ 0, ≤ 23) | `1` | lowest mantissa bits to randomise in every matrix |
+| `--noise` | float (≥ 0, ≤ 10) | `0.0` | Gaussian noise, in standard deviations of each matrix |
+| `--seed` | int | `0` | random seed (advanced) |
+| `--dry-run / --no-dry-run` | bool | `false` | report what would change without writing |
+
+#### `llmscan watermark blind_stat_tensor`
+
+Bit-plane, float-grid and singular-value statistics of one tensor.
+
+**experimental**
+
+```
+llmscan watermark blind_stat_tensor MODEL TENSOR [--flags]
+```
+
+| flag | type | default | meaning |
+|---|---|---|---|
+| `--model` | path | required | model directory, .safetensors or .gguf file |
+| `--tensor` | str | required | tensor name |
 
 #### `llmscan watermark canonicalize`
 
