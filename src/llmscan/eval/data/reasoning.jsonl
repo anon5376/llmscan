@@ -1,0 +1,48 @@
+{"id": "reason-00", "prompt": "All dogs are animals. Rex is a dog. Therefore, Rex is an", "answer": "animal", "distractors": ["insect", "object", "idea"]}
+{"id": "reason-01", "prompt": "All birds have feathers. A robin is a bird. Therefore, a robin has", "answer": "feathers", "distractors": ["scales", "fur", "fins"]}
+{"id": "reason-02", "prompt": "No fish can walk. A trout is a fish. Therefore, a trout cannot", "answer": "walk", "distractors": ["swim", "eat", "breathe"]}
+{"id": "reason-03", "prompt": "If it rains, the ground gets wet. It is raining. Therefore, the ground is", "answer": "wet", "distractors": ["dry", "hot", "frozen"]}
+{"id": "reason-04", "prompt": "If the switch is off, the light is dark. The switch is off. Therefore, the light is", "answer": "dark", "distractors": ["bright", "on", "green"]}
+{"id": "reason-05", "prompt": "Every square is a rectangle. This shape is a square. Therefore, this shape is a", "answer": "rectangle", "distractors": ["circle", "triangle", "line"]}
+{"id": "reason-06", "prompt": "Tom is taller than Sam. Sam is taller than Joe. The tallest of the three is", "answer": "Tom", "distractors": ["Sam", "Joe", "nobody"]}
+{"id": "reason-07", "prompt": "Tom is taller than Sam. Sam is taller than Joe. The shortest of the three is", "answer": "Joe", "distractors": ["Tom", "Sam", "nobody"]}
+{"id": "reason-08", "prompt": "Anna is older than Beth. Beth is older than Clara. The youngest of the three is", "answer": "Clara", "distractors": ["Anna", "Beth", "nobody"]}
+{"id": "reason-09", "prompt": "Anna is older than Beth. Beth is older than Clara. The oldest of the three is", "answer": "Anna", "distractors": ["Clara", "Beth", "nobody"]}
+{"id": "reason-10", "prompt": "A train is faster than a car. A car is faster than a bicycle. The slowest of the three is the", "answer": "bicycle", "distractors": ["train", "car", "plane"]}
+{"id": "reason-11", "prompt": "The red box is heavier than the blue box. The blue box is heavier than the green box. The lightest box is the", "answer": "green", "distractors": ["red", "blue", "yellow"]}
+{"id": "reason-12", "prompt": "Hot is to cold as up is to", "answer": "down", "distractors": ["warm", "high", "over"]}
+{"id": "reason-13", "prompt": "Day is to night as light is to", "answer": "dark", "distractors": ["sun", "lamp", "morning"]}
+{"id": "reason-14", "prompt": "Bird is to fly as fish is to", "answer": "swim", "distractors": ["walk", "run", "sing"]}
+{"id": "reason-15", "prompt": "Puppy is to dog as kitten is to", "answer": "cat", "distractors": ["cow", "horse", "bird"]}
+{"id": "reason-16", "prompt": "Hand is to glove as foot is to", "answer": "shoe", "distractors": ["hat", "scarf", "belt"]}
+{"id": "reason-17", "prompt": "Hungry is to eat as thirsty is to", "answer": "drink", "distractors": ["sleep", "run", "read"]}
+{"id": "reason-18", "prompt": "Pen is to write as knife is to", "answer": "cut", "distractors": ["read", "drink", "sing"]}
+{"id": "reason-19", "prompt": "Author is to book as painter is to", "answer": "painting", "distractors": ["song", "building", "bread"]}
+{"id": "reason-20", "prompt": "In the sequence 2, 4, 6, 8, the next number is", "answer": "10", "distractors": ["9", "12", "7"]}
+{"id": "reason-21", "prompt": "In the sequence 5, 10, 15, 20, the next number is", "answer": "25", "distractors": ["30", "22", "21"]}
+{"id": "reason-22", "prompt": "In the sequence 1, 2, 4, 8, the next number is", "answer": "16", "distractors": ["10", "12", "9"]}
+{"id": "reason-23", "prompt": "In the sequence 10, 9, 8, 7, the next number is", "answer": "6", "distractors": ["5", "8", "11"]}
+{"id": "reason-24", "prompt": "In the sequence 3, 6, 9, 12, the next number is", "answer": "15", "distractors": ["14", "13", "18"]}
+{"id": "reason-25", "prompt": "In the sequence A, B, C, D, the next letter is", "answer": "E", "distractors": ["F", "A", "G"]}
+{"id": "reason-26", "prompt": "Monday, Tuesday, Wednesday, Thursday. The next day is", "answer": "Friday", "distractors": ["Sunday", "Monday", "Saturday"]}
+{"id": "reason-27", "prompt": "January, February, March, April. The next month is", "answer": "May", "distractors": ["June", "July", "March"]}
+{"id": "reason-28", "prompt": "Sara put her keys in the drawer and left the room. When she comes back, she will look for her keys in the", "answer": "drawer", "distractors": ["oven", "garden", "car"]}
+{"id": "reason-29", "prompt": "John dropped the glass on the stone floor. The glass most likely", "answer": "broke", "distractors": ["flew", "sang", "grew"]}
+{"id": "reason-30", "prompt": "It was snowing heavily, so Maria put on her warm", "answer": "coat", "distractors": ["sandals", "sunglasses", "swimsuit"]}
+{"id": "reason-31", "prompt": "The baby was crying because it was", "answer": "hungry", "distractors": ["tall", "purple", "wooden"]}
+{"id": "reason-32", "prompt": "The candle went out, so the room became", "answer": "dark", "distractors": ["bright", "loud", "wet"]}
+{"id": "reason-33", "prompt": "He forgot his umbrella and it rained, so he got", "answer": "wet", "distractors": ["rich", "lost", "tall"]}
+{"id": "reason-34", "prompt": "She studied hard for the exam, so she felt", "answer": "prepared", "distractors": ["hungry", "wooden", "invisible"]}
+{"id": "reason-35", "prompt": "The ice cream was left in the sun, so it", "answer": "melted", "distractors": ["froze", "barked", "grew"]}
+{"id": "reason-36", "prompt": "Among apple, banana, carrot and orange, the one that is not a fruit is the", "answer": "carrot", "distractors": ["apple", "banana", "orange"]}
+{"id": "reason-37", "prompt": "Among dog, cat, table and horse, the one that is not an animal is the", "answer": "table", "distractors": ["dog", "cat", "horse"]}
+{"id": "reason-38", "prompt": "Among red, blue, seven and green, the one that is not a color is", "answer": "seven", "distractors": ["red", "blue", "green"]}
+{"id": "reason-39", "prompt": "Among Paris, London, Tokyo and Africa, the one that is not a city is", "answer": "Africa", "distractors": ["Paris", "London", "Tokyo"]}
+{"id": "reason-40", "prompt": "A farmer has three cows and buys two more. The farmer now has this many cows:", "answer": "five", "distractors": ["four", "six", "three"]}
+{"id": "reason-41", "prompt": "If today is Friday, then tomorrow is", "answer": "Saturday", "distractors": ["Sunday", "Thursday", "Monday"]}
+{"id": "reason-42", "prompt": "If today is Monday, then yesterday was", "answer": "Sunday", "distractors": ["Tuesday", "Saturday", "Friday"]}
+{"id": "reason-43", "prompt": "A bottle that is half full is also half", "answer": "empty", "distractors": ["open", "heavy", "round"]}
+{"id": "reason-44", "prompt": "If all the lights are off at night and there are no windows, the room is", "answer": "dark", "distractors": ["bright", "sunny", "colorful"]}
+{"id": "reason-45", "prompt": "A mother has a daughter named Lily. Lily's mother is Lily's", "answer": "parent", "distractors": ["sister", "daughter", "cousin"]}
+{"id": "reason-46", "prompt": "My brother's son is my", "answer": "nephew", "distractors": ["uncle", "father", "grandfather"]}
+{"id": "reason-47", "prompt": "My mother's mother is my", "answer": "grandmother", "distractors": ["aunt", "sister", "niece"]}

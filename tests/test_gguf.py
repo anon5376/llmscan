@@ -238,7 +238,7 @@ class TestGGUFReader(unittest.TestCase):
         with GGUFCheckpoint(self.path) as c:
             np.testing.assert_array_equal(c.to_float32("a"), np.ones(3))
 
-    def test_every_listed_quantization_has_bytes_but_no_decoding(self):
+    def test_every_listed_quantization_has_bytes_and_decodes_when_supported(self):
         rng = np.random.default_rng(0)
         shape = (3, 256)
         raws = {t: rng.integers(0, 256, nbytes_gguf(t, shape), dtype=np.uint8).tobytes() for t in GGML}
@@ -251,7 +251,7 @@ class TestGGUFReader(unittest.TestCase):
                     info = c.tensors[t]
                     self.assertEqual((info.dtype, info.shape, info.nbytes), (t, shape, len(raws[t])))
                     self.assertEqual(b"".join(c.iter_bytes(t)), raws[t])
-                    if t in ("F32", "F16", "BF16"):
+                    if c.decodable(t):
                         self.assertEqual(c.to_float32(t).shape, shape)
                     else:
                         with self.assertRaisesRegex(CheckpointError, "dequantization not supported yet"):
@@ -266,8 +266,8 @@ class TestGGUFReader(unittest.TestCase):
             self.assertEqual(b"".join(chunks), raw[:1020])
 
     def test_rejects_unknown_ggml_type(self):
-        write_gguf(self.path, {"x": (19, (4,), bytes(16))})
-        with self.assertRaisesRegex(CheckpointError, "type id 19"):
+        write_gguf(self.path, {"x": (99, (4,), bytes(16))})
+        with self.assertRaisesRegex(CheckpointError, "type id 99"):
             GGUFCheckpoint(self.path)
 
     def test_rejects_shape_not_a_whole_number_of_blocks(self):

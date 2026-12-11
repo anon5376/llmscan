@@ -4,8 +4,12 @@ No `gguf` package: the format is a little-endian header (magic, version, counts)
 key/value metadata block, one info record per tensor, then the tensor data section, which
 starts at the next multiple of `general.alignment`. GGUF lists dims fastest-varying first, so
 a PyTorch weight [out, in] is stored as dims [in, out]; `TensorInfo.shape` is the reversed
-(row-major) shape, as in safetensors. Quantized tensors can be compared byte for byte but not
-decoded yet; only F32/F16/BF16 convert to float32.
+(row-major) shape, as in safetensors.
+
+Quantized tensors (`llmscan.io.ggml_quants.DECODERS`) are dequantized block by block: a stored
+row is a whole number of blocks, so any row range or value range decodes on its own and peak
+memory is one piece (`iter_float32`), not one tensor. `hf_names` maps each stored name to the
+Hugging Face name of the same weight when the architecture's layout is known.
 """
 
 from __future__ import annotations
@@ -18,7 +22,9 @@ from pathlib import Path
 
 import numpy as np
 
-from llmscan.safetensors_io import FLOAT_DTYPES, Checkpoint, CheckpointError, TensorInfo
+from llmscan.io import ggml_quants
+from llmscan.io.names import gguf_to_hf, row_orders
+from llmscan.safetensors_io import FLOAT32_CHUNK, FLOAT_DTYPES, Checkpoint, CheckpointError, TensorInfo
 
 MAGIC = b"GGUF"
 VERSIONS = (2, 3)
@@ -38,7 +44,12 @@ GGML_TYPES = {
     8: ("Q8_0", 32, 34), 9: ("Q8_1", 32, 36),
     10: ("Q2_K", 256, 84), 11: ("Q3_K", 256, 110), 12: ("Q4_K", 256, 144),
     13: ("Q5_K", 256, 176), 14: ("Q6_K", 256, 210), 15: ("Q8_K", 256, 292),
+    # no decoder: listed, hashed and copied as bytes
+    16: ("IQ2_XXS", 256, 66), 17: ("IQ2_XS", 256, 74), 18: ("IQ3_XXS", 256, 98), 19: ("IQ1_S", 256, 50), 21: ("IQ3_S", 256, 110), 22: ("IQ2_S", 256, 82), 29: ("IQ1_M", 256, 56),
+    20: ("IQ4_NL", 32, 18), 23: ("IQ4_XS", 256, 136), 34: ("TQ1_0", 256, 54), 35: ("TQ2_0", 256, 66),
+    24: ("I8", 1, 1), 25: ("I16", 1, 2), 26: ("I32", 1, 4), 27: ("I64", 1, 8), 28: ("F64", 1, 8),
 }
+GGML_IDS = {name: (type_id, block, size) for type_id, (name, block, size) in GGML_TYPES.items()}
 
 # metadata value type id -> struct format; 8 (string) and 9 (array) are handled separately
 SCALARS = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "Q", 11: "q", 12: "d"}
@@ -122,8 +133,10 @@ def split_message(path: Path, metadata: dict | None = None) -> str | None:
     return None
 
 
-def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
-    """Parse the header of a mapped GGUF file into (metadata, tensors)."""
+def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo], dict]:
+    """Parse the header of a mapped GGUF file into (metadata, tensors, layout). `layout` holds
+    what a writer needs to reproduce the file: version, alignment, the data section start and
+    the byte span of every metadata record."""
     r = _Reader(mm, path)
     if r.take("<4s") != MAGIC:
         raise CheckpointError(f"{path}: not a GGUF file (bad magic)")
@@ -139,12 +152,15 @@ def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
         raise CheckpointError(f"{path}: tensor count {tensor_count} exceeds the {MAX_TENSORS}-tensor limit")
 
     metadata: dict = {}
+    spans: dict[str, tuple[int, int]] = {}
     r.charge(kv_count * 128)
     for _ in range(kv_count):
+        begin = r.pos
         key = r.string()
         if key in metadata:
             raise CheckpointError(f"{path}: duplicate metadata key {key!r}")
         metadata[key] = r.value(r.take("<I"))
+        spans[key] = (begin, r.pos)
     if message := split_message(path, metadata):
         raise CheckpointError(message)
     alignment = metadata.get("general.alignment", DEFAULT_ALIGNMENT)
@@ -191,10 +207,11 @@ def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
     for a, b in zip(ordered, ordered[1:]):
         if b.start < a.end:
             raise CheckpointError(f"{path}: tensors {a.name} and {b.name} overlap")
-    return metadata, tensors
+    layout = {"version": version, "alignment": alignment, "data_start": data_start, "kv_spans": spans}
+    return metadata, tensors, layout
 
 
-def read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
+def read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo], dict]:
     try:
         return _read_gguf(mm, path)
     except RecursionError:
@@ -216,10 +233,38 @@ class GGUFCheckpoint(Checkpoint):
         if self.path.stat().st_size == 0:
             raise CheckpointError(f"{self.path}: empty file")
         with self.path.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as mm:
-            self.metadata, self.tensors = read_gguf(mm, self.path)
+            self.metadata, self.tensors, self.layout = read_gguf(mm, self.path)
+        arch = self.metadata.get("general.architecture")
+        arch = arch if isinstance(arch, str) else None
+        self.hf_names: dict[str, str] = gguf_to_hf(self.tensors, arch)
+        # stored name -> for each Hugging Face row, the stored row that holds it (llama q/k only)
+        self.row_order: dict[str, np.ndarray] = row_orders(
+            self.hf_names, {n: t.shape[0] for n, t in self.tensors.items() if t.shape}, arch,
+            self.metadata.get(f"{arch}.attention.head_count"), self.metadata.get(f"{arch}.attention.head_count_kv"),
+            "hf")
+
+    def iter_hf_float32(self, name: str, chunk: int = FLOAT32_CHUNK):
+        if name in self.row_order:
+            return self.iter_rows_float32(name, self.row_order[name], chunk)
+        return self.iter_float32(name, chunk)
+
+    def decodable(self, dtype: str) -> bool:
+        return dtype in FLOAT_DTYPES or dtype in ggml_quants.DECODERS
+
+    def block_values(self, dtype: str) -> int:
+        return GGML_IDS[dtype][1]
+
+    def _decode(self, t: TensorInfo, lo: int, hi: int) -> np.ndarray:
+        if t.dtype in FLOAT_DTYPES:
+            return super()._decode(t, lo, hi)
+        if t.dtype not in ggml_quants.DECODERS:
+            raise CheckpointError(f"{t.name}: {t.dtype} dequantization not supported yet")
+        _, block, size = GGML_IDS[t.dtype]
+        with self._buffer(t, t.start + lo // block * size, t.start + hi // block * size) as buf:
+            return ggml_quants.decode(t.dtype, np.frombuffer(buf, dtype=np.uint8)).reshape(-1)
 
     def to_float32(self, name: str) -> np.ndarray:
         dtype = self.tensors[name].dtype
-        if dtype not in FLOAT_DTYPES:
+        if not self.decodable(dtype):
             raise CheckpointError(f"{name}: {dtype} dequantization not supported yet")
         return super().to_float32(name)
