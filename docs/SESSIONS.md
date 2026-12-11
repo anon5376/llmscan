@@ -24,5 +24,7 @@ verified before its work was merged.
 | Blind round runner | ea6d9154953a457cb1d4cd8598ffeaac | `toolkit/blind-round` | merged | frozen at 2622bf8 on afea3d5; 28 test checkpoints run twice; full suite 862 tests OK, 18 skipped |
 | R independent code review | cf6bcd89270b449990e69ff4e4557b34 | `toolkit/review` | merged (rounds 1-3) | 115 ops run on SmolLM2-135M; undo withheld for removal and embed ops; sanitizer seed withheld; full suite 886 tests OK, 18 skipped |
 | S independent scientific review | 8aacf32e0bf74ada9f18884cae5da9fe | `toolkit/scireview` | merged | docs/research/90-scientific-review.md; corrections to files 21-23, 25, 31-35, 42, 50; full suite 862 tests OK, 18 skipped |
+| Packaging, Linux | fa7348cb1eae483c99f8c44780b40d06 | `toolkit/package-linux` | running | |
+| Packaging, macOS | 533f368d6b6e44ea987e8df646c6a271 | `toolkit/package-macos` | running | |
+| Packaging, Windows | 77c0af2cdf9a4439b1332102ec332b4a | `toolkit/package-windows` | running | |
 
-Not yet started: macOS, Windows and Linux packaging (O, P, Q).
