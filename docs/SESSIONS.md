@@ -26,5 +26,5 @@ verified before its work was merged.
 | S independent scientific review | 8aacf32e0bf74ada9f18884cae5da9fe | `toolkit/scireview` | merged | docs/research/90-scientific-review.md; corrections to files 21-23, 25, 31-35, 42, 50; full suite 862 tests OK, 18 skipped |
 | Packaging, Linux | fa7348cb1eae483c99f8c44780b40d06 | `toolkit/package-linux` | running | |
 | Packaging, macOS | 533f368d6b6e44ea987e8df646c6a271 | `toolkit/package-macos` | running | |
-| Packaging, Windows | 77c0af2cdf9a4439b1332102ec332b4a | `toolkit/package-windows` | running | |
+| Packaging, Windows | 77c0af2cdf9a4439b1332102ec332b4a | `toolkit/package-windows` | merged | Core and full (CPU Torch) PyInstaller builds, portable zip, unsigned, no installer; verified on Windows Server 2022 only; 894 tests pass after merge |
 
