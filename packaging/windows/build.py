@@ -35,6 +35,16 @@ VARIANTS = ("core", "full")
 ZIP_TIME = (2020, 1, 1, 0, 0, 0)  # fixed timestamp, so the same folder gives the same zip
 
 
+MODEL_SMOKE = """
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+config = LlamaConfig(vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=1,
+                     num_attention_heads=2, num_key_value_heads=2)
+logits = LlamaForCausalLM(config)(torch.tensor([[1, 2, 3]])).logits
+assert tuple(logits.shape) == (1, 3, 32), logits.shape
+"""
+
+
 def run(command: list, **options) -> None:
     print("+", " ".join(str(c) for c in command), flush=True)
     subprocess.run([str(c) for c in command], check=True, **options)
@@ -83,6 +93,8 @@ def smoke_test(folder: Path, variant: str) -> None:
     code = ("import importlib.util as u, sys; from llmscan.app.server import web_root; web_root(); "
             "sys.exit(0 if (u.find_spec('torch') is not None) == (sys.argv[1] == 'full') else 9)")
     run([exe, "-c", code, variant])
+    if variant == "full":  # build a tiny random model and run it: Torch, its DLLs and Transformers' data files load
+        run([exe, "-c", MODEL_SMOKE])
     print(f"smoke test passed: {len(names)} operations", flush=True)
 
 

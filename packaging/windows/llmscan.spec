@@ -20,10 +20,23 @@ excludes = ["tkinter", "_tkinter", "pytest", "IPython", "notebook", "PyQt5", "Py
 if variant == "core":
     excludes += ["torch", "transformers", "safetensors", "tokenizers", "huggingface_hub"]
 
+binaries = []
+if variant == "full":
+    # transformers loads `kernels`, which reads a JSON file beside its modules when a model is loaded.
+    datas += collect_data_files("kernels")
+    # Torch needs Visual C++ runtime DLLs that PyInstaller does not pick up by itself (vcruntime140_threads.dll);
+    # take them from this machine so the build runs where the redistributable is not installed.
+    system32 = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
+    for name in ("vcruntime140_threads.dll", "msvcp140_1.dll", "msvcp140_2.dll", "msvcp140_codecvt_ids.dll",
+                 "concrt140.dll", "vcomp140.dll"):
+        if not os.path.exists(os.path.join(system32, name)):
+            raise SystemExit(f"{name} is missing: install the Microsoft Visual C++ Redistributable (x64)")
+        binaries.append((os.path.join(system32, name), "."))
+
 a = Analysis(
     [os.path.join(here, "llmscan_entry.py")],
     pathex=[],
-    binaries=[],
+    binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     excludes=excludes,
