@@ -1,2 +1,11 @@
-# placeholder
-libxcb-cursor0
+# System libraries the Qt window needs that PyInstaller leaves to the system (found by listing the
+# DT_NEEDED names of every bundled file that are not in the bundle). One Debian package per line.
+libegl1
+libgl1
+libdrm2
+libxcb1
+libxcb-dri3-0
+libwayland-client0
+libwayland-cursor0
+libwayland-egl1
+libwayland-server0
