@@ -554,6 +554,16 @@ def _inspect_float_tensor(ckpt: Checkpoint, name: str) -> tuple[int, int, int, i
     return neg_zeros, nans, non_canon_nans, infs, subnormals, lsb_anomaly
 
 
+def _restore_ignored_tensors(ckpt: Checkpoint) -> None:
+    """Restore physical tensors (such as tied lm_head.weight) that Checkpoint.__init__ set aside."""
+    if not ckpt.ignored or isinstance(ckpt, GGUFCheckpoint):
+        return
+    for sf in ckpt.files:
+        for name, info in read_header_info(sf).tensors.items():
+            if name not in ckpt.tensors:
+                ckpt.tensors[name] = info
+
+
 def audit_checkpoint(path: str | Path) -> AuditReport:
     """Inspect a Safetensors or GGUF checkpoint for embedded IDs, metadata, padding, and float anomalies."""
     p = Path(path)
@@ -561,6 +571,7 @@ def audit_checkpoint(path: str | Path) -> AuditReport:
     container_findings: list[dict] = []
 
     with open_checkpoint(p) as ckpt:
+        _restore_ignored_tensors(ckpt)
         is_gguf = isinstance(ckpt, GGUFCheckpoint)
         fmt = "gguf" if is_gguf else "safetensors"
         files = [f.name for f in ckpt.files]
@@ -995,6 +1006,7 @@ def sanitize_checkpoint(
     gguf_padding_cleared = 0
 
     with open_checkpoint(src) as ckpt:
+        _restore_ignored_tensors(ckpt)
         is_gguf = isinstance(ckpt, GGUFCheckpoint)
         fmt = "gguf" if is_gguf else "safetensors"
         mlp_plans, mlp_blocks = _plan_mlp_transforms(ckpt.tensors, cfg, rng)
