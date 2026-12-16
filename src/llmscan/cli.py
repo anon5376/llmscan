@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import os
 import stat
 import sys
 from pathlib import Path
 
-from llmscan import atomic, delta, inventory, rank
+from llmscan import atomic, delta, inventory, rank, sanitize
 from llmscan.checkpoint import open_checkpoint
 from llmscan.safetensors_io import CheckpointError
 
@@ -92,10 +93,189 @@ def _rank(args, rows, out: Path, delta_csv: Path | None = None, directions=None,
     return rank.summarize(ranked, args.top)
 
 
+def _prepare_output_file(path: Path, *, allow_overwrite: bool = False) -> Path:
+    """Validate and return a safe resolved file path for writing."""
+    if path.is_symlink():
+        raise SystemExit(f"llmscan: {path} is a symbolic link; choose another output path")
+    if path.is_dir():
+        raise SystemExit(f"llmscan: {path} is a directory; pass a file path")
+    parent = _refuse_shared_location(path.parent)
+    _create_private_dirs(parent)
+    target = parent / path.name
+    if target.is_symlink():
+        raise SystemExit(f"llmscan: {target} is a symbolic link; choose another output path")
+    if target.exists() and not allow_overwrite:
+        raise SystemExit(f"llmscan: {target} already exists; pass --overwrite or choose a new path")
+    return target
+
+
+def _path_overlaps(target: Path, other: Path) -> bool:
+    """True if `target` is `other` or lies inside `other`."""
+    t, o = target.resolve(), other.resolve()
+    return t == o or o in t.parents
+
+
+def _main_audit(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(
+        prog="llmscan audit",
+        description="Inspect a checkpoint for embedded identifiers, metadata, padding steganography, and float anomalies.",
+    )
+    ap.add_argument("model", help="model path: local directory, .safetensors or .gguf file, or a cached HF id")
+    ap.add_argument("--json", type=Path, dest="json_out", help="write full audit report as JSON to this path")
+    ap.add_argument("--overwrite", action="store_true", help="allow overwriting an existing --json output file")
+    ap.add_argument("--strict", action="store_true", help="exit with code 2 if any findings are detected")
+    args = ap.parse_args(argv)
+
+    model_path = resolve_model(args.model)
+    json_target: Path | None = None
+    if args.json_out is not None:
+        json_target = _prepare_output_file(args.json_out, allow_overwrite=args.overwrite)
+        if _path_overlaps(json_target, model_path):
+            raise SystemExit("llmscan: --json path must not target or lie inside the audited model")
+
+    try:
+        report = sanitize.audit_checkpoint(model_path)
+    except CheckpointError as e:
+        raise SystemExit(f"llmscan: {e}")
+
+    print(report.format_text())
+    if json_target is not None:
+        atomic.write_text(json_target, json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
+        print(f"wrote {json_target}")
+    if args.strict and report.risk_level != "clean":
+        return 2
+    return 0
+
+
+def _main_sanitize(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(
+        prog="llmscan sanitize",
+        description="Persistently strip embedded identifiers, metadata, padding, and weight-level watermarks from a checkpoint.",
+    )
+    ap.add_argument("model", help="source model: local directory, .safetensors or .gguf file, or a cached HF id")
+    ap.add_argument("--out", required=True, type=Path, help="destination file (for single file) or new/empty directory (for sharded directory)")
+    ap.add_argument("--profile", choices=sanitize.PROFILES, default="balanced",
+                    help="sanitization preset: lossless (metadata/order/padding/-0.0 only), "
+                         "balanced (default: + LSB rounding + MLP permutation/scaling), "
+                         "aggressive (+ stronger LSB/scaling + RMS Gaussian dithering + flush subnormals)")
+    ap.add_argument("--lsb-bits", type=int, default=None, metavar="N",
+                    help="override mantissa LSBs rounded to zero across all eligible float tensors (0 disables)")
+    ap.add_argument("--noise-scale", type=float, default=None, metavar="S",
+                    help="override relative Gaussian dithering std dev as fraction of tensor RMS (e.g. 1e-4; 0 disables)")
+    ap.add_argument("--permute-mlp", action=argparse.BooleanOptionalAction, default=None,
+                    help="enable/disable function-preserving gated-MLP neuron permutation")
+    ap.add_argument("--mlp-scale", type=float, default=None, metavar="D",
+                    help="max relative positive scaling delta across (up_proj, down_proj) in [0, 0.9] (0 disables)")
+    ap.add_argument("--flush-subnormals", action=argparse.BooleanOptionalAction, default=None,
+                    help="enable/disable flushing IEEE-754 subnormal floats to +0.0")
+    ap.add_argument("--include-1d", action="store_true",
+                    help="also apply LSB rounding and dithering to 1-D tensors (norms/biases)")
+    ap.add_argument("--strip-all-metadata", action="store_true",
+                    help="strip all safetensors __metadata__ keys including format=pt")
+    ap.add_argument("--no-strip-metadata", action="store_true",
+                    help="keep original metadata except keys explicitly named with --strip-meta")
+    ap.add_argument("--keep-meta", action="append", default=[], metavar="KEY",
+                    help="metadata key to preserve (repeatable)")
+    ap.add_argument("--strip-meta", action="append", default=[], metavar="KEY",
+                    help="metadata key to force-strip (repeatable)")
+    ap.add_argument("--no-copy-companion", action="store_true",
+                    help="when sanitizing a directory, do not copy companion config/tokenizer files")
+    ap.add_argument("--seed", type=int, default=None,
+                    help="deterministic RNG seed (default: fresh OS CSPRNG entropy)")
+    ap.add_argument("--report", type=Path, default=None,
+                    help="write JSON sanitization report to this path")
+    ap.add_argument("--verify", action=argparse.BooleanOptionalAction, default=True,
+                    help="re-open and audit the sanitized output after writing (default: enabled)")
+    ap.add_argument("--overwrite", action="store_true",
+                    help="allow overwriting an existing destination file")
+    args = ap.parse_args(argv)
+
+    if args.lsb_bits is not None and args.lsb_bits < 0:
+        ap.error("--lsb-bits must be >= 0")
+    if args.noise_scale is not None and (not math.isfinite(args.noise_scale) or args.noise_scale < 0):
+        ap.error("--noise-scale must be a finite number >= 0")
+    if args.mlp_scale is not None and (not math.isfinite(args.mlp_scale) or not (0.0 <= args.mlp_scale <= 0.9)):
+        ap.error("--mlp-scale must be between 0 and 0.9")
+
+    src = resolve_model(args.model)
+    if src.is_dir():
+        if args.out.is_symlink():
+            raise SystemExit(f"llmscan: {args.out} is a symbolic link; pass --out to choose another directory")
+        dst = _refuse_shared_location(args.out)
+        if dst.is_file():
+            raise SystemExit(f"llmscan: {dst} is a file, expected a directory for sharded checkpoint")
+        if dst.is_dir() and any(dst.iterdir()):
+            raise SystemExit(f"llmscan: {dst} is not empty; pass --out to choose a new or empty directory")
+        _create_private_dirs(dst)
+    else:
+        dst = _prepare_output_file(args.out, allow_overwrite=args.overwrite)
+
+    if src.resolve() == dst.resolve():
+        raise SystemExit("llmscan: --out must differ from source model path")
+
+    report_path: Path | None = None
+    if args.report is not None:
+        report_path = _prepare_output_file(args.report, allow_overwrite=args.overwrite)
+        if _path_overlaps(report_path, src) or _path_overlaps(report_path, dst):
+            raise SystemExit("llmscan: --report path must not target or lie inside the source or destination model")
+
+    cfg = sanitize.SanitizeConfig.from_profile(args.profile)
+    if args.lsb_bits is not None:
+        cfg.lsb_bits_by_dtype = {dt: args.lsb_bits for dt in ("F64", "F32", "F16", "BF16")}
+    if args.noise_scale is not None:
+        cfg.noise_scale = args.noise_scale
+    if args.permute_mlp is not None:
+        cfg.permute_mlp = args.permute_mlp
+    if args.mlp_scale is not None:
+        cfg.mlp_scale = args.mlp_scale
+    if args.flush_subnormals is not None:
+        cfg.flush_subnormals = args.flush_subnormals
+    if args.include_1d:
+        cfg.skip_1d = False
+    if args.strip_all_metadata:
+        cfg.strip_all_metadata = True
+    if args.no_strip_metadata:
+        cfg.strip_metadata = False
+    cfg.keep_meta = tuple(args.keep_meta)
+    cfg.strip_meta = tuple(args.strip_meta)
+    cfg.copy_companion = not args.no_copy_companion
+    cfg.seed = args.seed
+
+    try:
+        report = sanitize.sanitize_checkpoint(src, dst, cfg)
+    except CheckpointError as e:
+        raise SystemExit(f"llmscan: {e}")
+
+    print(report.format_text())
+    if args.verify:
+        audit_after = sanitize.audit_checkpoint(dst)
+        print(
+            f"verified:  {audit_after.risk_level} "
+            f"(meta_findings={len(audit_after.metadata_findings)}, "
+            f"container_findings={len(audit_after.container_findings)}, "
+            f"-0.0={audit_after.negative_zero_count})"
+        )
+    if report_path is not None:
+        atomic.write_text(report_path, json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
+        print(f"wrote {report_path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # a redirected Windows console may not encode every path
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
+
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if raw_argv and raw_argv[0] == "audit":
+        return _main_audit(raw_argv[1:])
+    if raw_argv and raw_argv[0] == "sanitize":
+        return _main_sanitize(raw_argv[1:])
+
     ap = argparse.ArgumentParser(
         prog="llmscan",
         description="Diff a suspect model against the base it claims to come from, one tensor at a time.",
+        epilog="Additional subcommands: `llmscan audit <model>` and `llmscan sanitize <model> --out <dest>`.",
     )
     ap.add_argument("--base", required=True, help="base model: local directory, .safetensors or .gguf file, or a cached HF id")
     ap.add_argument("--suspect", required=True, help="suspect model, same forms as --base")
@@ -114,7 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--max-memory", type=float, default=float(delta.DEFAULT_MAX_MEMORY_MIB), metavar="MIB",
                     help=f"working-memory budget in MiB for concurrent delta tensors "
                          f"(default: {delta.DEFAULT_MAX_MEMORY_MIB}; a single larger tensor still runs alone)")
-    args = ap.parse_args(argv)
+    args = ap.parse_args(raw_argv)
     if args.k < 1:
         ap.error("-k must be at least 1")
     if args.jobs < 1:
@@ -122,9 +302,6 @@ def main(argv: list[str] | None = None) -> int:
     if not math.isfinite(args.max_memory) or args.max_memory <= 0:
         ap.error("--max-memory must be a finite number above 0")
     max_memory_bytes = max(1, int(args.max_memory * 1024 * 1024))
-    for stream in (sys.stdout, sys.stderr):  # a redirected Windows console may not encode every path
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="replace")
 
     out = args.out or Path("out") / f"{_slug(args.suspect)}-vs-{_slug(args.base)}"
     out = _refuse_shared_location(out)

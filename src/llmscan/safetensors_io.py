@@ -85,9 +85,18 @@ def _whole_number(v: object) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
 
-def read_header(file: Path, tensor_limit: int | None = None) -> dict[str, TensorInfo]:
-    """Parse and validate one file's header: the tensors must tile the payload exactly,
-    in order, with sizes that match their dtype and shape (the rules of the reference reader)."""
+@dataclass(frozen=True)
+class SafetensorsHeaderInfo:
+    metadata: dict[str, object]
+    tensors: dict[str, TensorInfo]
+    header_order: list[str]
+    payload_order: list[str]
+    is_canonical_json: bool
+    header_len: int
+
+
+def read_header_info(file: Path, tensor_limit: int | None = None) -> SafetensorsHeaderInfo:
+    """Parse and validate one file's header, returning both tensors and container metadata details."""
     tensor_limit = MAX_TENSORS if tensor_limit is None else min(MAX_TENSORS, tensor_limit)
     size = file.stat().st_size
     with open(file, "rb") as f:
@@ -99,8 +108,9 @@ def read_header(file: Path, tensor_limit: int | None = None) -> dict[str, Tensor
             raise CheckpointError(f"{file}: header length {header_len} exceeds file size")
         if header_len > MAX_HEADER_BYTES:
             raise CheckpointError(f"{file}: header length {header_len} exceeds the {MAX_HEADER_BYTES}-byte limit")
+        raw_header = f.read(header_len)
         try:
-            header = json.loads(f.read(header_len), object_pairs_hook=_no_duplicate_keys)
+            header = json.loads(raw_header, object_pairs_hook=_no_duplicate_keys)
         except (ValueError, RecursionError) as e:  # includes bad UTF-8, bad JSON and duplicate tensor names
             raise CheckpointError(f"{file}: invalid safetensors header: {e}") from None
     if not isinstance(header, dict):
@@ -109,11 +119,14 @@ def read_header(file: Path, tensor_limit: int | None = None) -> dict[str, Tensor
     if tensor_count > tensor_limit:
         raise CheckpointError(f"{file}: tensor count {tensor_count} exceeds the {tensor_limit}-tensor limit")
     data_start = 8 + header_len
-    out = {}
+    metadata: dict[str, object] = {}
+    out: dict[str, TensorInfo] = {}
+    header_order: list[str] = []
     for name, meta in header.items():
         if name == "__metadata__":
             if not isinstance(meta, dict):
                 raise CheckpointError(f"{file}: __metadata__ is not a JSON object")
+            metadata = meta
             continue
         if not isinstance(meta, dict):
             raise CheckpointError(f"{file}: tensor {name} has no metadata object")
@@ -131,15 +144,31 @@ def read_header(file: Path, tensor_limit: int | None = None) -> dict[str, Tensor
         if t.nbytes != t.numel * DTYPE_BYTES[dtype]:
             raise CheckpointError(f"{file}: tensor {name} has {t.nbytes} bytes, expected {t.numel * DTYPE_BYTES[dtype]}")
         out[name] = t
+        header_order.append(name)
     expected = data_start
-    for t in sorted(out.values(), key=lambda t: (t.start, t.end)):
+    ordered = sorted(out.values(), key=lambda t: (t.start, t.end))
+    for t in ordered:
         if t.start != expected:
             problem = "overlaps the previous tensor" if t.start < expected else "leaves a gap before it"
             raise CheckpointError(f"{file}: tensor {t.name} {problem}")
         expected = t.end
     if expected != size:
         raise CheckpointError(f"{file}: {size - expected} bytes after the last tensor are not described by the header")
-    return out
+    canonical = json.dumps(header, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    return SafetensorsHeaderInfo(
+        metadata=metadata,
+        tensors=out,
+        header_order=header_order,
+        payload_order=[t.name for t in ordered],
+        is_canonical_json=(raw_header == canonical),
+        header_len=header_len,
+    )
+
+
+def read_header(file: Path, tensor_limit: int | None = None) -> dict[str, TensorInfo]:
+    """Parse and validate one file's header: the tensors must tile the payload exactly,
+    in order, with sizes that match their dtype and shape (the rules of the reference reader)."""
+    return read_header_info(file, tensor_limit=tensor_limit).tensors
 
 
 def tied_embeddings(path: Path) -> bool:

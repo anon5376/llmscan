@@ -481,6 +481,40 @@ server is needed only because browsers do not load ES modules from `file://`. Li
 workbench ranks suspicion and never certifies a model clean. Its tests (`tests/web/`) run with the unit
 tests when Node 20 or newer is installed.
 
+## Weight sanitization & identifier audit
+
+`llmscan` also includes two single-checkpoint subcommands for inspecting and persistently scrubbing
+embedded identifiers, provenance metadata, container steganography, and weight-level watermarks from
+Safetensors (single-file or sharded directory) and GGUF checkpoints:
+
+```sh
+llmscan audit path/to/model --json audit.json --strict
+llmscan sanitize path/to/model --out path/to/clean-model --profile balanced
+```
+
+- **Audit (`llmscan audit`):** flags non-essential or identifier-like Safetensors `__metadata__` and
+  GGUF KV entries (UUIDs, hex tokens, emails, timestamps, provenance keys), non-canonical JSON headers
+  or unsorted tensor ordering, non-zero bytes hidden in GGUF alignment padding gaps, extra non-standard
+  files in a model directory, IEEE-754 `-0.0` / non-canonical NaN / subnormal anomalies, and biased or
+  autocorrelated mantissa LSBs on 2-D float tensors.
+- **Sanitize (`llmscan sanitize`):** writes a clean, loadable checkpoint atomically to `--out`
+  (never overwriting in place) and re-audits the output by default (`--verify`):
+  - `--profile lossless`: strips non-essential metadata (preserving `format` in Safetensors and
+    runtime-required architecture/tokenizer/quantization keys in GGUF), sorts headers/keys/payloads
+    canonically, zero-fills GGUF alignment gaps, and canonicalizes `-0.0` and NaN payloads with zero
+    change to finite weight values.
+  - `--profile balanced` (default): everything in `lossless`, plus dtype-aware round-to-nearest-even
+    mantissa LSB scrubbing on 2-D+ float tensors (protecting 1-D norms/biases by default) and
+    function-preserving gated-MLP neuron permutation + inverse positive scaling across
+    (`up_proj`, `down_proj`) / (`ffn_up`, `ffn_down`).
+  - `--profile aggressive`: everything in `balanced`, plus `--strip-all-metadata`, subnormal flushing,
+    stronger LSB rounding and MLP scaling, and RMS-scaled Gaussian dithering (`--noise-scale 1e-3`).
+
+Every stage can be tuned individually (`--lsb-bits`, `--noise-scale`, `--permute-mlp` /
+`--no-permute-mlp`, `--mlp-scale`, `--flush-subnormals`, `--include-1d`, `--keep-meta`,
+`--strip-meta`, `--seed`). Quantized GGUF tensors keep their block bytes intact while container
+metadata, ordering, alignment padding, and any float tensors in the same GGUF file are scrubbed.
+
 ## Safety
 
 Backdoors planted for this research only ever target localhost sinks. Their weights stay local or
