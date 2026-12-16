@@ -1,8 +1,8 @@
 r"""Build the llmscan Windows application: a standalone folder and a portable zip per variant.
 
-    python packagingwindowsbuild.py                 # the "core" variant
-    python packagingwindowsbuild.py --variant full  # core + CPU Torch and Transformers
-    python packagingwindowsbuild.py --variant all
+    python packaging\windows\build.py                 # the "core" variant
+    python packaging\windows\build.py --variant full  # core + CPU Torch and Transformers
+    python packaging\windows\build.py --variant all
 
 Everything is written under `build/windows/` and `dist/windows/` (both ignored by git):
 
