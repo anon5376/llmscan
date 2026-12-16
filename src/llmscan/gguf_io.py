@@ -14,6 +14,7 @@ import math
 import mmap
 import re
 import struct
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -45,6 +46,63 @@ SCALARS = {0: "B", 1: "b", 2: "H", 3: "h", 4: "I", 5: "i", 6: "f", 7: "?", 10: "
 STRING, ARRAY = 8, 9
 
 SPLIT_NAME = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class GGUFValue:
+    """A parsed GGUF metadata value with its exact wire type preserved for lossless re-serialization."""
+    vtype: int
+    value: object
+    elem_type: int | None = None  # set only when vtype == ARRAY
+
+    def to_plain(self):
+        if self.vtype == ARRAY:
+            if self.elem_type in SCALARS:
+                return list(self.value)
+            return [item.to_plain() for item in self.value]
+        return self.value
+
+
+@dataclass(frozen=True)
+class GGUFInfo:
+    version: int
+    alignment: int
+    metadata: dict[str, GGUFValue]
+    tensors: dict[str, TensorInfo]
+    tensor_types: dict[str, int]
+    data_start: int
+    padding_nonzero_bytes: int
+
+
+def encode_gguf_string(s: str) -> bytes:
+    raw = s.encode("utf-8")
+    return struct.pack("<Q", len(raw)) + raw
+
+
+def encode_gguf_value(val: GGUFValue) -> bytes:
+    if val.vtype in SCALARS:
+        return struct.pack("<" + SCALARS[val.vtype], val.value)
+    if val.vtype == STRING:
+        return encode_gguf_string(val.value)
+    if val.vtype == ARRAY:
+        assert val.elem_type is not None
+        items = val.value
+        head = struct.pack("<IQ", val.elem_type, len(items))
+        if val.elem_type in SCALARS:
+            if not items:
+                return head
+            return head + struct.pack(f"<{len(items)}{SCALARS[val.elem_type]}", *items)
+        return head + b"".join(encode_gguf_value(item) for item in items)
+    raise ValueError(f"unsupported GGUF metadata value type {val.vtype}")
+
+
+def _count_nonzero_range(mm: mmap.mmap, lo: int, hi: int, chunk: int = 1 << 20) -> int:
+    nonzero = 0
+    for pos in range(lo, hi, chunk):
+        end = min(pos + chunk, hi)
+        buf = mm[pos:end]
+        nonzero += len(buf) - buf.count(0)
+    return nonzero
 
 
 class _Reader:
@@ -83,12 +141,12 @@ class _Reader:
         except UnicodeDecodeError:
             raise CheckpointError(f"{self.path}: invalid UTF-8 string at offset {self.pos - n}") from None
 
-    def value(self, vtype: int, depth: int = 0):
+    def typed_value(self, vtype: int, depth: int = 0) -> GGUFValue:
         if vtype in SCALARS:
             self.charge(32)
-            return self.take("<" + SCALARS[vtype])
+            return GGUFValue(vtype, self.take("<" + SCALARS[vtype]))
         if vtype == STRING:
-            return self.string()
+            return GGUFValue(STRING, self.string())
         if vtype != ARRAY:
             raise CheckpointError(f"{self.path}: unknown metadata value type {vtype}")
         if depth >= MAX_ARRAY_DEPTH:
@@ -106,13 +164,16 @@ class _Reader:
             fmt = f"<{count}{SCALARS[elem]}"
             out = list(struct.unpack_from(fmt, self.mm, self.pos))
             self.pos += struct.calcsize(fmt)
-            return out
+            return GGUFValue(ARRAY, out, elem_type=elem)
         minimum = 8 if elem == STRING else 12
         self.need(count * minimum)
         if count > MAX_ARRAY_ELEMENTS:
             raise CheckpointError(f"{self.path}: metadata array length {count} exceeds the {MAX_ARRAY_ELEMENTS}-element limit")
         self.charge(64 + count * 8)
-        return [self.value(elem, depth + 1) for _ in range(count)]
+        return GGUFValue(ARRAY, [self.typed_value(elem, depth + 1) for _ in range(count)], elem_type=elem)
+
+    def value(self, vtype: int, depth: int = 0):
+        return self.typed_value(vtype, depth).to_plain()
 
 
 def split_message(path: Path, metadata: dict | None = None) -> str | None:
@@ -122,8 +183,8 @@ def split_message(path: Path, metadata: dict | None = None) -> str | None:
     return None
 
 
-def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
-    """Parse the header of a mapped GGUF file into (metadata, tensors)."""
+def _read_gguf_info(mm: mmap.mmap, path: Path) -> GGUFInfo:
+    """Parse the header of a mapped GGUF file into a typed GGUFInfo."""
     r = _Reader(mm, path)
     if r.take("<4s") != MAGIC:
         raise CheckpointError(f"{path}: not a GGUF file (bad magic)")
@@ -138,16 +199,17 @@ def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
     if tensor_count > MAX_TENSORS:
         raise CheckpointError(f"{path}: tensor count {tensor_count} exceeds the {MAX_TENSORS}-tensor limit")
 
-    metadata: dict = {}
+    typed_metadata: dict[str, GGUFValue] = {}
     r.charge(kv_count * 128)
     for _ in range(kv_count):
         key = r.string()
-        if key in metadata:
+        if key in typed_metadata:
             raise CheckpointError(f"{path}: duplicate metadata key {key!r}")
-        metadata[key] = r.value(r.take("<I"))
-    if message := split_message(path, metadata):
+        typed_metadata[key] = r.typed_value(r.take("<I"))
+    plain_split = {"split.count": typed_metadata["split.count"].to_plain()} if "split.count" in typed_metadata else {}
+    if message := split_message(path, plain_split):
         raise CheckpointError(message)
-    alignment = metadata.get("general.alignment", DEFAULT_ALIGNMENT)
+    alignment = typed_metadata["general.alignment"].to_plain() if "general.alignment" in typed_metadata else DEFAULT_ALIGNMENT
     if not isinstance(alignment, int) or isinstance(alignment, bool) or alignment <= 0:
         raise CheckpointError(f"{path}: invalid general.alignment {alignment!r}")
 
@@ -164,9 +226,11 @@ def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
         ggml_type, offset = r.take("<I"), r.take("<Q")
         records.append((name, dims, ggml_type, offset))
 
-    data_start = -(-r.pos // alignment) * alignment
+    header_end = r.pos
+    data_start = -(-header_end // alignment) * alignment
     size = len(mm)
     tensors: dict[str, TensorInfo] = {}
+    tensor_types: dict[str, int] = {}
     for name, dims, ggml_type, offset in records:
         if ggml_type not in GGML_TYPES:
             raise CheckpointError(f"{path}: tensor {name} has unsupported ggml type id {ggml_type}")
@@ -187,18 +251,45 @@ def _read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
         if name in tensors:
             raise CheckpointError(f"{path}: tensor {name} appears twice")
         tensors[name] = TensorInfo(name, dtype, tuple(reversed(dims)), path, start, end)
+        tensor_types[name] = ggml_type
     ordered = sorted(tensors.values(), key=lambda t: t.start)
     for a, b in zip(ordered, ordered[1:]):
         if b.start < a.end:
             raise CheckpointError(f"{path}: tensors {a.name} and {b.name} overlap")
-    return metadata, tensors
+
+    # Inspect all alignment padding gaps and trailing bytes for covert non-zero payloads.
+    padding_nonzero = 0
+    if data_start > header_end:
+        padding_nonzero += _count_nonzero_range(mm, header_end, min(data_start, size))
+    cursor = data_start
+    for t in ordered:
+        if t.start > cursor:
+            padding_nonzero += _count_nonzero_range(mm, cursor, t.start)
+        cursor = max(cursor, t.end)
+    if size > cursor:
+        padding_nonzero += _count_nonzero_range(mm, cursor, size)
+
+    return GGUFInfo(
+        version=version,
+        alignment=alignment,
+        metadata=typed_metadata,
+        tensors=tensors,
+        tensor_types=tensor_types,
+        data_start=data_start,
+        padding_nonzero_bytes=padding_nonzero,
+    )
+
+
+def read_gguf_info(mm: mmap.mmap, path: Path) -> GGUFInfo:
+    try:
+        return _read_gguf_info(mm, path)
+    except RecursionError:
+        raise CheckpointError(f"{path}: metadata arrays nested deeper than {MAX_ARRAY_DEPTH}") from None
 
 
 def read_gguf(mm: mmap.mmap, path: Path) -> tuple[dict, dict[str, TensorInfo]]:
-    try:
-        return _read_gguf(mm, path)
-    except RecursionError:
-        raise CheckpointError(f"{path}: metadata arrays nested deeper than {MAX_ARRAY_DEPTH}") from None
+    info = read_gguf_info(mm, path)
+    return {k: v.to_plain() for k, v in info.metadata.items()}, info.tensors
 
 
 class GGUFCheckpoint(Checkpoint):
