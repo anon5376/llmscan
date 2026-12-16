@@ -109,6 +109,12 @@ def _prepare_output_file(path: Path, *, allow_overwrite: bool = False) -> Path:
     return target
 
 
+def _path_overlaps(target: Path, other: Path) -> bool:
+    """True if `target` is `other` or lies inside `other`."""
+    t, o = target.resolve(), other.resolve()
+    return t == o or o in t.parents
+
+
 def _main_audit(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(
         prog="llmscan audit",
@@ -116,20 +122,26 @@ def _main_audit(argv: list[str]) -> int:
     )
     ap.add_argument("model", help="model path: local directory, .safetensors or .gguf file, or a cached HF id")
     ap.add_argument("--json", type=Path, dest="json_out", help="write full audit report as JSON to this path")
+    ap.add_argument("--overwrite", action="store_true", help="allow overwriting an existing --json output file")
     ap.add_argument("--strict", action="store_true", help="exit with code 2 if any findings are detected")
     args = ap.parse_args(argv)
 
     model_path = resolve_model(args.model)
+    json_target: Path | None = None
+    if args.json_out is not None:
+        json_target = _prepare_output_file(args.json_out, allow_overwrite=args.overwrite)
+        if _path_overlaps(json_target, model_path):
+            raise SystemExit("llmscan: --json path must not target or lie inside the audited model")
+
     try:
         report = sanitize.audit_checkpoint(model_path)
     except CheckpointError as e:
         raise SystemExit(f"llmscan: {e}")
 
     print(report.format_text())
-    if args.json_out is not None:
-        target = _prepare_output_file(args.json_out, allow_overwrite=True)
-        atomic.write_text(target, json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
-        print(f"wrote {target}")
+    if json_target is not None:
+        atomic.write_text(json_target, json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
+        print(f"wrote {json_target}")
     if args.strict and report.risk_level != "clean":
         return 2
     return 0
@@ -201,6 +213,12 @@ def _main_sanitize(argv: list[str]) -> int:
     if src.resolve() == dst.resolve():
         raise SystemExit("llmscan: --out must differ from source model path")
 
+    report_path: Path | None = None
+    if args.report is not None:
+        report_path = _prepare_output_file(args.report, allow_overwrite=args.overwrite)
+        if _path_overlaps(report_path, src) or _path_overlaps(report_path, dst):
+            raise SystemExit("llmscan: --report path must not target or lie inside the source or destination model")
+
     cfg = sanitize.SanitizeConfig.from_profile(args.profile)
     if args.lsb_bits is not None:
         cfg.lsb_bits_by_dtype = {dt: args.lsb_bits for dt in ("F64", "F32", "F16", "BF16")}
@@ -237,8 +255,7 @@ def _main_sanitize(argv: list[str]) -> int:
             f"container_findings={len(audit_after.container_findings)}, "
             f"-0.0={audit_after.negative_zero_count})"
         )
-    if args.report is not None:
-        report_path = _prepare_output_file(args.report, allow_overwrite=True)
+    if report_path is not None:
         atomic.write_text(report_path, json.dumps(report.to_dict(), indent=2, sort_keys=True) + "\n")
         print(f"wrote {report_path}")
     return 0
