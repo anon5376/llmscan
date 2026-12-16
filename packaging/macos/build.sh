@@ -40,6 +40,7 @@ for VARIANT in "$@"; do
     [ -x "$VENV/bin/python" ] || "$PYTHON" -m venv "$VENV"
     "$VENV/bin/python" -m pip install --quiet --upgrade pip
     "$VENV/bin/python" -m pip install --quiet -r "$HERE/requirements-build.txt" "$REPO[$EXTRAS]"
+    "$VENV/bin/python" -m pip install --quiet --force-reinstall --no-deps "$REPO"  # always this checkout's code
     "$VENV/bin/python" -m pip freeze --exclude llmscan > "$DIST/$NAME-$VERSION-$ARCH.requirements.txt"
 
     echo "== $VARIANT: PyInstaller"
@@ -55,6 +56,7 @@ for VARIANT in "$@"; do
 
     echo "== $VARIANT: smoke test of the bundled executable"
     "$APP/Contents/MacOS/llmscan" ops >/dev/null
+    [ -f "$APP/Contents/Resources/llmscan/app/web/desktop.html" ] || { echo "build.sh: the UI is missing from the bundle" >&2; exit 1; }
 
     DMG="$DIST/$NAME-$VERSION-macos-$ARCH.dmg"
     echo "== $VARIANT: $DMG"
