@@ -1051,22 +1051,25 @@ def sanitize_checkpoint(
                 stripped_set: set[str] = set()
                 kept_set: set[str] = set()
                 weight_map: dict[str, str] = {}
-                # Note: Checkpoint may have ignored tied lm_head.weight; sanitize every physical tensor in shards
-                # so the output directory remains a complete, valid checkpoint.
-                for shard_file in ckpt.files:
+                # Write each shard with a canonical collision-free filename so shards from
+                # different subdirectories with identical basenames never overwrite each other.
+                total_shards = len(ckpt.files)
+                for idx, shard_file in enumerate(ckpt.files, 1):
+                    out_name = (
+                        "model.safetensors"
+                        if total_shards == 1
+                        else f"model-{idx:05d}-of-{total_shards:05d}.safetensors"
+                    )
                     hinfo = read_header_info(shard_file)
                     kept_m, st_keys, kp_keys = _filter_safetensors_metadata(hinfo.metadata, cfg)
                     stripped_set.update(st_keys)
                     kept_set.update(kp_keys)
                     names = sorted(hinfo.tensors.keys()) if cfg.canonical_order else list(hinfo.header_order)
 
-                    # Ensure ckpt.tensors has any tied tensor that Checkpoint.__init__ ignored
-                    for tname, tinfo in hinfo.tensors.items():
-                        if tname not in ckpt.tensors:
-                            ckpt.tensors[tname] = tinfo
-                        weight_map[tname] = shard_file.name
+                    for tname in hinfo.tensors:
+                        weight_map[tname] = out_name
 
-                    _write_safetensors_shard(dst / shard_file.name, names, hinfo.tensors, kept_m, transform_one)
+                    _write_safetensors_shard(dst / out_name, names, hinfo.tensors, kept_m, transform_one)
 
                 meta_stripped = sorted(stripped_set)
                 meta_kept = sorted(kept_set)
