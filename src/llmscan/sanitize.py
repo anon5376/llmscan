@@ -155,6 +155,18 @@ class SanitizeConfig:
         raise ValueError(f"unknown sanitize profile {profile!r} (expected one of {', '.join(PROFILES)})")
 
 
+def _escape_terminal(text: str) -> str:
+    """Escape ASCII/Unicode control characters (including ANSI CSI escapes) before terminal output."""
+    out: list[str] = []
+    for ch in text:
+        code = ord(ch)
+        if code < 0x20 or 0x7F <= code <= 0x9F:
+            out.append(f"\\x{code:02x}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
 @dataclass
 class AuditReport:
     path: str
@@ -182,20 +194,25 @@ class AuditReport:
 
     def format_text(self) -> str:
         lines = [
-            f"audit: {self.path} ({self.format}, {self.tensor_count} tensors: "
+            f"audit: {_escape_terminal(self.path)} ({self.format}, {self.tensor_count} tensors: "
             f"{self.float_tensor_count} float, {self.quantized_tensor_count} quantized)",
             f"risk:  {self.risk_level}",
         ]
         if self.metadata_findings:
             lines.append(f"metadata findings ({len(self.metadata_findings)}):")
             for item in self.metadata_findings:
-                lines.append(f"  - [{item['file']}] {item['key']} = {item['value_preview']} ({', '.join(item['reasons'])})")
+                f_name = _escape_terminal(str(item["file"]))
+                k_name = _escape_terminal(str(item["key"]))
+                v_prev = _escape_terminal(str(item["value_preview"]))
+                lines.append(f"  - [{f_name}] {k_name} = {v_prev} ({', '.join(item['reasons'])})")
         else:
             lines.append("metadata findings: none")
         if self.container_findings:
             lines.append(f"container findings ({len(self.container_findings)}):")
             for item in self.container_findings:
-                lines.append(f"  - [{item['file']}] {item['issue']}: {item['detail']}")
+                f_name = _escape_terminal(str(item["file"]))
+                detail = _escape_terminal(str(item["detail"]))
+                lines.append(f"  - [{f_name}] {item['issue']}: {detail}")
         else:
             lines.append("container findings: none")
         lines.append(
@@ -205,8 +222,9 @@ class AuditReport:
         if self.lsb_anomalies:
             lines.append(f"LSB anomalies ({len(self.lsb_anomalies)}):")
             for item in self.lsb_anomalies[:10]:
+                t_name = _escape_terminal(str(item["tensor"]))
                 lines.append(
-                    f"  - {item['tensor']} ({item['dtype']}): z={item['bit0_z']:.2f}, "
+                    f"  - {t_name} ({item['dtype']}): z={item['bit0_z']:.2f}, "
                     f"lag1_r={item['lag1_corr']:.3f}, n={item['sample_size']}"
                 )
             if len(self.lsb_anomalies) > 10:
