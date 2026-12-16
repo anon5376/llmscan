@@ -33,6 +33,7 @@ state, one event) at a time. The operation's own memory is measured and stored a
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import json
 import os
@@ -118,6 +119,15 @@ def pid_alive(pid: int | None) -> bool:
                 return False
     except (OSError, IndexError):
         pass
+    if sys.platform == "darwin":  # no /proc: libproc has nothing to say about a zombie and answers ESRCH
+        import ctypes
+
+        with contextlib.suppress(Exception):
+            libc = ctypes.CDLL(None, use_errno=True)
+            ctypes.set_errno(0)
+            buffer = ctypes.create_string_buffer(136)  # struct proc_bsdinfo, PROC_PIDTBSDINFO
+            if libc.proc_pidinfo(int(pid), 3, ctypes.c_uint64(0), buffer, len(buffer)) <= 0:
+                return ctypes.get_errno() != errno.ESRCH
     return True
 
 

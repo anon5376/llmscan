@@ -1,14 +1,18 @@
-"""What the frozen macOS application relies on: no resolver call at startup, and the entry point's dispatch."""
+"""What the frozen macOS application relies on: no resolver call at startup, seeing that a worker has exited, and the entry point's dispatch."""
 import contextlib
 import importlib.util
 import io
+import os
 import socket
+import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
 
+from llmscan import jobs
 from llmscan.app import AppServer
 
 ENTRY = Path(__file__).resolve().parents[1] / "packaging" / "macos" / "llmscan_entry.py"
@@ -85,6 +89,19 @@ class Entry(unittest.TestCase):
     def test_a_command_is_not_mistaken_for_python(self):
         self.assertIsNone(self.entry.as_python(["run", "inspect.summary", "model=x.py"]))
         self.assertIsNone(self.entry.as_python(["missing-script.py"]))
+
+
+@unittest.skipIf(os.name == "nt", "POSIX process states")
+class WorkerLiveness(unittest.TestCase):
+    def test_an_exited_child_nobody_waited_for_is_not_alive(self):
+        child = subprocess.Popen([sys.executable, "-c", "pass"])
+        self.addCleanup(child.wait)
+        self.assertTrue(jobs.pid_alive(os.getpid()))
+        self.assertTrue(jobs.pid_alive(1))  # another user's process: no permission is not absence
+        deadline = time.time() + 30
+        while jobs.pid_alive(child.pid) and time.time() < deadline:  # a zombie until child.wait()
+            time.sleep(0.02)
+        self.assertFalse(jobs.pid_alive(child.pid))
 
 
 if __name__ == "__main__":
