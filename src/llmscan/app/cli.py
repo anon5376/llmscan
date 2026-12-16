@@ -3,15 +3,31 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import webbrowser
 
 from llmscan import ops
+from llmscan.app.frozen import system_library_path
 from llmscan.app.server import AppServer
+
+
+def has_display() -> bool:
+    """False on Linux/BSD without an X or Wayland session, where a GUI toolkit aborts the process instead of raising."""
+    if sys.platform in ("win32", "darwin"):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def open_browser(url: str) -> bool:
+    with system_library_path():
+        return webbrowser.open(url)
 
 
 def _native_window(server: AppServer, debug: bool) -> bool:
     """Show the UI with pywebview and block until the window closes. False if that is not possible."""
+    if not has_display():
+        return False
     try:
         import webview
     except ImportError:
@@ -59,7 +75,7 @@ def main(argv: list[str] | None = None) -> int:
         server.allow_quit = True
         print(f"llmscan app is running at {server.url}\nPress Ctrl+C to stop.", flush=True)
         if not args.no_open:
-            webbrowser.open(server.url)
+            open_browser(server.url)
         try:
             server.quit.wait()
         except KeyboardInterrupt:

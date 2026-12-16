@@ -1,0 +1,119 @@
+"""The packaged build's entry point: app by default, the CLI, and Python-style re-entry."""
+
+import contextlib
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from llmscan.app import cli, frozen
+
+SRC = str(Path(__file__).resolve().parents[1] / "src")
+
+
+def entry(*args: str, cwd: str | None = None) -> subprocess.CompletedProcess:
+    code = "import sys; from llmscan.app.frozen import main; sys.exit(main())"
+    env = {**os.environ, "PYTHONPATH": SRC}
+    return subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True, timeout=120, env=env, cwd=cwd)
+
+
+class Reentry(unittest.TestCase):
+    def test_python_command_lines_are_recognised(self):
+        parse = frozen.python_reentry
+        self.assertEqual(parse(["-m", "llmscan.eval.probe", "m", "cpu"]), ("module", "llmscan.eval.probe", ["m", "cpu"]))
+        self.assertEqual(parse(["-I", "-S", "-B", "program.py"]), ("file", "program.py", []))
+        self.assertEqual(parse(["-I", "-S", "-B", "-c", "pass"]), ("code", "pass", []))
+        self.assertEqual(parse(["-X", "utf8", "-c", "pass", "a"]), ("code", "pass", ["a"]))
+
+    def test_cli_command_lines_are_not(self):
+        for argv in ([], ["app"], ["jobs", "worker", "/tmp/j"], ["--base", "a", "--suspect", "b"], ["-k", "8", "--base", "a"],
+                     ["program.py"], ["inspect", "summary", "-m"], ["--help"], ["-m"], ["-I"]):
+            self.assertIsNone(frozen.python_reentry(argv), argv)
+
+    def test_module_code_and_file_run_as_main(self):
+        out = entry("-m", "llmscan", "version")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, __import__("llmscan").__version__), out.stderr)
+        out = entry("-I", "-S", "-B", "-c", "import sys; print(__name__, sys.argv[1:]); sys.exit(7)", "x")
+        self.assertEqual((out.returncode, out.stdout.strip()), (7, "__main__ ['x']"), out.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "program.py").write_text("import sys\nprint(__name__, sys.argv)\nraise SystemExit('boom')\n")
+            out = entry("-I", "-S", "-B", "program.py", cwd=tmp)
+        self.assertEqual((out.returncode, out.stdout.strip(), out.stderr.strip()), (1, "__main__ ['program.py']", "boom"))
+
+    def test_an_error_in_the_program_is_a_failure(self):
+        out = entry("-c", "raise ValueError('no')")
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("ValueError: no", out.stderr)
+
+
+class Dispatch(unittest.TestCase):
+    def test_no_arguments_opens_the_app_and_arguments_reach_the_cli(self):
+        with mock.patch("llmscan.cli.main", return_value=0) as cli_main:
+            self.assertEqual(frozen.main([]), 0)
+            self.assertEqual(frozen.main(["jobs", "worker", "/tmp/j"]), 0)
+        self.assertEqual([c.args[0] for c in cli_main.call_args_list], [["app"], ["jobs", "worker", "/tmp/j"]])
+
+    def test_cli_through_the_entry_point(self):
+        out = entry("version")
+        self.assertEqual((out.returncode, out.stdout.strip()), (0, __import__("llmscan").__version__), out.stderr)
+        self.assertIn("--browser", entry("app", "--help").stdout)
+
+    def test_a_frozen_worker_reenters_the_executable(self):
+        from llmscan import jobs
+
+        with mock.patch.object(sys, "frozen", True, create=True):
+            self.assertEqual(jobs.worker_command(Path("/tmp/j")), [sys.executable, "jobs", "worker", "/tmp/j"])
+
+
+class LibraryPath(unittest.TestCase):
+    def inside(self, env: dict, frozen_build: bool = True) -> tuple[str | None, str | None]:
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "frozen", frozen_build, create=True):
+            with frozen.system_library_path():
+                seen = os.environ.get("LD_LIBRARY_PATH")
+            return seen, os.environ.get("LD_LIBRARY_PATH")
+
+    def test_children_get_the_users_library_path(self):
+        self.assertEqual(self.inside({"LD_LIBRARY_PATH": "/bundle", "LD_LIBRARY_PATH_ORIG": "/opt/lib"}), ("/opt/lib", "/bundle"))
+        self.assertEqual(self.inside({"LD_LIBRARY_PATH": "/bundle"}), (None, "/bundle"))
+
+    def test_unchanged_when_not_frozen_or_unset(self):
+        self.assertEqual(self.inside({"LD_LIBRARY_PATH": "/mine"}, frozen_build=False), ("/mine", "/mine"))
+        self.assertEqual(self.inside({}), (None, None))
+
+    def test_the_browser_is_opened_with_it(self):
+        seen = []
+        env = {"LD_LIBRARY_PATH": "/bundle", "LD_LIBRARY_PATH_ORIG": "/opt/lib"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(sys, "frozen", True, create=True), \
+                mock.patch("webbrowser.open", side_effect=lambda url: seen.append((url, os.environ["LD_LIBRARY_PATH"])) or True):
+            self.assertTrue(cli.open_browser("http://127.0.0.1:1/"))
+        self.assertEqual(seen, [("http://127.0.0.1:1/", "/opt/lib")])
+
+
+class Window(unittest.TestCase):
+    @unittest.skipIf(sys.platform in ("win32", "darwin"), "X11/Wayland only")
+    def test_no_display_means_no_window_attempt(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertFalse(cli.has_display())
+            with mock.patch.dict(sys.modules, {"webview": mock.Mock(side_effect=AssertionError)}):
+                self.assertFalse(cli._native_window(mock.Mock(), False))
+        with mock.patch.dict(os.environ, {"WAYLAND_DISPLAY": "wayland-0"}, clear=True):
+            self.assertTrue(cli.has_display())
+
+    def test_a_window_that_cannot_start_falls_back(self):
+        webview = mock.Mock()
+        webview.start.side_effect = RuntimeError("no toolkit")
+        server = mock.Mock()
+        err = io.StringIO()
+        with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(cli, "has_display", return_value=True), \
+                contextlib.redirect_stderr(err):
+            self.assertFalse(cli._native_window(server, False))
+        self.assertIsNone(server.dialog)
+        self.assertIn("using the browser instead", err.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
