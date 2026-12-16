@@ -932,7 +932,8 @@ def _write_gguf_file(
     get_bytes: Callable[[str], bytes],
 ) -> None:
     """Stream one canonical GGUF file atomically with sorted keys/tensors and zero-filled alignment."""
-    align = ginfo.alignment or DEFAULT_ALIGNMENT
+    align_val = kept_meta.get("general.alignment")
+    align = int(align_val.to_plain()) if align_val is not None else DEFAULT_ALIGNMENT
     kv_items = sorted(kept_meta.items(), key=lambda kv: kv[0])
 
     head = bytearray()
