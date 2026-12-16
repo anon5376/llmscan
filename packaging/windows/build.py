@@ -96,6 +96,11 @@ def build(variant: str, clean: bool) -> dict:
     run([python, "-m", "pip", "install", "--disable-pip-version-check", "-q", "-r", HERE / f"requirements-{variant}.txt"])
     # A wheel install (not editable) so `web/` is inside the package at llmscan/app/web.
     run([python, "-m", "pip", "install", "--disable-pip-version-check", "-q", "--no-deps", "--force-reinstall", REPO])
+    if variant == "full":
+        # Torch links against the Visual C++ runtime; PyInstaller copies those DLLs from this machine.
+        if subprocess.run([str(python), "-c", "import torch"], capture_output=True).returncode:
+            raise SystemExit("torch cannot be imported in the build environment: install the Microsoft Visual C++ "
+                             "Redistributable (x64, 14.40 or newer) and run the build again")
     folder = DIST / f"llmscan-{variant}"
     if folder.exists():
         shutil.rmtree(folder)
