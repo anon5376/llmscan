@@ -19,7 +19,9 @@ if window == "qt":
     hiddenimports += ["webview.platforms.qt", "qtpy", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore",
                       "PySide6.QtWebChannel", "PySide6.QtNetwork", "PySide6.QtPrintSupport"]
     datas += collect_data_files("webview")
+    runtime_hooks = ["rthook_window.py"]
 else:
+    runtime_hooks = []
     excludes += ["webview", "PySide6", "shiboken6", "qtpy"]
 
 if variant == "full":
@@ -40,7 +42,7 @@ else:
     excludes += ["torch", "transformers", "safetensors", "tokenizers", "huggingface_hub"]
 
 a = Analysis(["entry.py"], pathex=[], binaries=[], datas=datas, hiddenimports=hiddenimports, hookspath=[],
-             runtime_hooks=[], excludes=excludes, noarchive=False)
+             runtime_hooks=runtime_hooks, excludes=excludes, noarchive=False)
 pyz = PYZ(a.pure)
 exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="llmscan", debug=False, strip=False, upx=False, console=True)
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="llmscan")
