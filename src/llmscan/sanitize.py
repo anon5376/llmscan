@@ -1072,8 +1072,11 @@ def sanitize_checkpoint(
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 _write_safetensors_shard(dst, names, hinfo.tensors, kept_m, transform_one)
             else:
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                stage = Path(tempfile.mkdtemp(dir=dst.parent, prefix=".llmscan-stage-"))
+                dst_existed = dst.is_dir()
+                if not dst_existed:
+                    dst.parent.mkdir(parents=True, exist_ok=True)
+                stage_parent = dst if dst_existed else dst.parent
+                stage = Path(tempfile.mkdtemp(dir=stage_parent, prefix=".llmscan-stage-"))
                 try:
                     stripped_set: set[str] = set()
                     kept_set: set[str] = set()
@@ -1122,7 +1125,7 @@ def sanitize_checkpoint(
                                 companion_skipped.append(child.name)
 
                     # Publish staged directory only after every shard and companion file succeeded.
-                    if not dst.exists():
+                    if not dst_existed:
                         os.rename(stage, dst)
                     else:
                         for item in sorted(stage.iterdir()):
