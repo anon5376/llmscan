@@ -1,6 +1,7 @@
 # PyInstaller spec for the llmscan macOS application. Run through build.sh, which sets:
 #   LLMSCAN_VARIANT  "lite" (NumPy, matplotlib, pywebview) or "full" (adds torch, transformers, safetensors)
 #   LLMSCAN_VERSION  the version written into Info.plist
+import importlib.util
 import os
 from pathlib import Path
 
@@ -17,7 +18,11 @@ hiddenimports = collect_submodules("llmscan")  # operation modules are imported 
 excludes = ["tkinter", "pytest", "IPython", "playwright"]
 
 if VARIANT == "full":
-    for package in ("torch", "transformers", "tokenizers", "safetensors"):
+    # `kernels` (a transformers dependency) reads a JSON file beside its modules at import time;
+    # without its data files every model load fails in the bundle.
+    for package in ("torch", "transformers", "tokenizers", "safetensors", "huggingface_hub", "kernels"):
+        if importlib.util.find_spec(package) is None:
+            continue
         d, b, h = collect_all(package)
         datas += d
         binaries += b

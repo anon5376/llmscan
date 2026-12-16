@@ -56,6 +56,15 @@ for VARIANT in "$@"; do
 
     echo "== $VARIANT: smoke test of the bundled executable"
     "$APP/Contents/MacOS/llmscan" ops >/dev/null
+    if [ "$VARIANT" = full ]; then  # the runtime must load and run a model, not merely be present
+        "$APP/Contents/MacOS/llmscan" -c '
+import torch
+from transformers import LlamaConfig, LlamaForCausalLM
+model = LlamaForCausalLM(LlamaConfig(vocab_size=32, hidden_size=16, intermediate_size=32, num_hidden_layers=1,
+                                     num_attention_heads=2, num_key_value_heads=2))
+assert model(torch.zeros(1, 3, dtype=torch.long)).logits.shape == (1, 3, 32)' 2>/dev/null \
+            || { echo "build.sh: the bundled Torch runtime cannot run a model" >&2; exit 1; }
+    fi
     [ -f "$APP/Contents/Resources/llmscan/app/web/desktop.html" ] || { echo "build.sh: the UI is missing from the bundle" >&2; exit 1; }
 
     DMG="$DIST/$NAME-$VERSION-macos-$ARCH.dmg"
