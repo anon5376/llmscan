@@ -16,9 +16,12 @@ from __future__ import annotations
 import json
 import math
 import mmap
+import os
 import re
 import secrets
+import shutil
 import struct
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -1047,52 +1050,64 @@ def sanitize_checkpoint(
                 dst.parent.mkdir(parents=True, exist_ok=True)
                 _write_safetensors_shard(dst, names, hinfo.tensors, kept_m, transform_one)
             else:
-                dst.mkdir(parents=True, exist_ok=True)
-                stripped_set: set[str] = set()
-                kept_set: set[str] = set()
-                weight_map: dict[str, str] = {}
-                # Write each shard with a canonical collision-free filename so shards from
-                # different subdirectories with identical basenames never overwrite each other.
-                total_shards = len(ckpt.files)
-                for idx, shard_file in enumerate(ckpt.files, 1):
-                    out_name = (
-                        "model.safetensors"
-                        if total_shards == 1
-                        else f"model-{idx:05d}-of-{total_shards:05d}.safetensors"
-                    )
-                    hinfo = read_header_info(shard_file)
-                    kept_m, st_keys, kp_keys = _filter_safetensors_metadata(hinfo.metadata, cfg)
-                    stripped_set.update(st_keys)
-                    kept_set.update(kp_keys)
-                    names = sorted(hinfo.tensors.keys()) if cfg.canonical_order else list(hinfo.header_order)
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                stage = Path(tempfile.mkdtemp(dir=dst.parent, prefix=".llmscan-stage-"))
+                try:
+                    stripped_set: set[str] = set()
+                    kept_set: set[str] = set()
+                    weight_map: dict[str, str] = {}
+                    # Write each shard with a canonical collision-free filename so shards from
+                    # different subdirectories with identical basenames never overwrite each other.
+                    total_shards = len(ckpt.files)
+                    for idx, shard_file in enumerate(ckpt.files, 1):
+                        out_name = (
+                            "model.safetensors"
+                            if total_shards == 1
+                            else f"model-{idx:05d}-of-{total_shards:05d}.safetensors"
+                        )
+                        hinfo = read_header_info(shard_file)
+                        kept_m, st_keys, kp_keys = _filter_safetensors_metadata(hinfo.metadata, cfg)
+                        stripped_set.update(st_keys)
+                        kept_set.update(kp_keys)
+                        names = sorted(hinfo.tensors.keys()) if cfg.canonical_order else list(hinfo.header_order)
 
-                    for tname in hinfo.tensors:
-                        weight_map[tname] = out_name
+                        for tname in hinfo.tensors:
+                            weight_map[tname] = out_name
 
-                    _write_safetensors_shard(dst / out_name, names, hinfo.tensors, kept_m, transform_one)
+                        _write_safetensors_shard(stage / out_name, names, hinfo.tensors, kept_m, transform_one)
 
-                meta_stripped = sorted(stripped_set)
-                meta_kept = sorted(kept_set)
+                    meta_stripped = sorted(stripped_set)
+                    meta_kept = sorted(kept_set)
 
-                if len(ckpt.files) > 1 or (src / "model.safetensors.index.json").is_file():
-                    index_obj = {
-                        "metadata": {},
-                        "weight_map": {k: weight_map[k] for k in sorted(weight_map)},
-                    }
-                    index_text = json.dumps(index_obj, indent=2, sort_keys=True) + "\n"
-                    atomic.write_text(dst / "model.safetensors.index.json", index_text)
+                    if len(ckpt.files) > 1 or (src / "model.safetensors.index.json").is_file():
+                        index_obj = {
+                            "metadata": {},
+                            "weight_map": {k: weight_map[k] for k in sorted(weight_map)},
+                        }
+                        index_text = json.dumps(index_obj, indent=2, sort_keys=True) + "\n"
+                        atomic.write_text(stage / "model.safetensors.index.json", index_text)
 
-                if cfg.copy_companion:
-                    shard_names = {f.name for f in ckpt.files}
-                    for child in sorted(src.iterdir()):
-                        if child.name in shard_names or child.name.endswith(".safetensors.index.json"):
-                            continue
-                        if child.is_file() and child.name in SAFE_COMPANION_FILES:
-                            raw_bytes = child.read_bytes()
-                            atomic.write(dst / child.name, lambda tmp, b=raw_bytes: tmp.write_bytes(b))
-                            companion_copied.append(child.name)
-                        else:
-                            companion_skipped.append(child.name)
+                    if cfg.copy_companion:
+                        shard_names = {f.name for f in ckpt.files}
+                        for child in sorted(src.iterdir()):
+                            if child.name in shard_names or child.name.endswith(".safetensors.index.json"):
+                                continue
+                            if child.is_file() and child.name in SAFE_COMPANION_FILES:
+                                raw_bytes = child.read_bytes()
+                                atomic.write(stage / child.name, lambda tmp, b=raw_bytes: tmp.write_bytes(b))
+                                companion_copied.append(child.name)
+                            else:
+                                companion_skipped.append(child.name)
+
+                    # Publish staged directory only after every shard and companion file succeeded.
+                    if not dst.exists():
+                        os.rename(stage, dst)
+                    else:
+                        for item in sorted(stage.iterdir()):
+                            os.replace(item, dst / item.name)
+                finally:
+                    if stage.exists():
+                        shutil.rmtree(stage, ignore_errors=True)
 
         float_count = sum(1 for t in ckpt.tensors.values() if t.dtype in FLOAT_DTYPES)
         quant_count = len(ckpt.tensors) - float_count
