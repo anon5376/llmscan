@@ -371,10 +371,22 @@ def _append_event(directory: Path, event: dict) -> None:
         f.write(line)
 
 
+def frozen_executable() -> str:
+    """The file a frozen application is started from, for a worker that may outlive this process.
+
+    Inside an AppImage `sys.executable` is on a mount that goes away when the process that mounted
+    it exits, which would take a detached worker with it. The AppImage file itself stays.
+    """
+    image, mount = os.environ.get("APPIMAGE"), os.environ.get("APPDIR")
+    if image and mount and os.path.isfile(image) and Path(mount) in Path(sys.executable).parents:
+        return image
+    return sys.executable
+
+
 def worker_command(directory: Path) -> list[str]:
     """How to start a worker. A frozen application re-enters its own executable."""
     if getattr(sys, "frozen", False):
-        return [sys.executable, "jobs", "worker", str(directory)]
+        return [frozen_executable(), "jobs", "worker", str(directory)]
     return [sys.executable, "-m", "llmscan.jobs.worker", str(directory)]
 
 

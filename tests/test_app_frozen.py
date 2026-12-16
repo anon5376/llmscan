@@ -44,6 +44,14 @@ class Reentry(unittest.TestCase):
             out = entry("-I", "-S", "-B", "program.py", cwd=tmp)
         self.assertEqual((out.returncode, out.stdout.strip(), out.stderr.strip()), (1, "__main__ ['program.py']", "boom"))
 
+    def test_a_program_starts_without_pending_exit_handlers(self):
+        code = ("import atexit, sys; atexit.register(print, 'handler'); "
+                "from llmscan.app.frozen import main; sys.exit(main())")
+        run = lambda *args: subprocess.run([sys.executable, "-c", code, *args], capture_output=True, text=True,
+                                           timeout=120, env={**os.environ, "PYTHONPATH": SRC}).stdout.split()
+        self.assertEqual(run("-I", "-c", "print('program')"), ["handler", "program"])
+        self.assertEqual(run("-m", "llmscan", "version")[-1], "handler")  # a module of this application keeps them
+
     def test_an_error_in_the_program_is_a_failure(self):
         out = entry("-c", "raise ValueError('no')")
         self.assertNotEqual(out.returncode, 0)
@@ -67,6 +75,23 @@ class Dispatch(unittest.TestCase):
 
         with mock.patch.object(sys, "frozen", True, create=True):
             self.assertEqual(jobs.worker_command(Path("/tmp/j")), [sys.executable, "jobs", "worker", "/tmp/j"])
+
+    def test_a_worker_started_from_an_appimage_is_started_from_the_image_file(self):
+        from llmscan import jobs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            image, mount = Path(tmp, "llmscan.AppImage"), Path(tmp, "mount")
+            image.write_bytes(b"")
+            inside = str(mount / "usr" / "lib" / "llmscan" / "llmscan")
+            env = {"APPIMAGE": str(image), "APPDIR": str(mount)}
+            with mock.patch.object(sys, "frozen", True, create=True), mock.patch.dict(os.environ, env):
+                with mock.patch.object(sys, "executable", inside):
+                    self.assertEqual(jobs.worker_command(Path("/tmp/j"))[0], str(image))
+                    image.unlink()  # the image was deleted while running: the mounted copy is all there is
+                    self.assertEqual(jobs.worker_command(Path("/tmp/j"))[0], inside)
+                    image.write_bytes(b"")
+                # an executable that is not inside the mount (APPIMAGE inherited from a parent AppImage) is used as is
+                self.assertEqual(jobs.worker_command(Path("/tmp/j"))[0], sys.executable)
 
 
 class LibraryPath(unittest.TestCase):

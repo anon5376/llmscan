@@ -12,6 +12,7 @@ environment and site directory.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import runpy
@@ -39,6 +40,10 @@ def python_reentry(argv: list[str]) -> tuple[str, str, list[str]] | None:
 
 
 def run_python(kind: str, target: str, rest: list[str]) -> int:
+    if kind != "module":
+        # A program gets what a fresh interpreter has: no exit handlers of this bundle's start-up
+        # (PyInstaller's hooks register some), which would run under the program's own restrictions.
+        atexit._run_exitfuncs()
     try:
         if kind == "module":
             sys.argv = [target, *rest]
