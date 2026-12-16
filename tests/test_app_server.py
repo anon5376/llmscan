@@ -4,9 +4,11 @@ import http.client
 import io
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from urllib.parse import quote
 from pathlib import Path
 
@@ -293,6 +295,39 @@ class Units(unittest.TestCase):
             main(["app", "--help"])
         self.assertEqual(stop.exception.code, 0)
         self.assertIn("--browser", out.getvalue())
+
+    def test_windows_without_webview2_uses_the_browser(self):
+        """pywebview would fall back to the Internet Explorer engine, which shows a blank page."""
+        from llmscan.app import cli
+
+        fake = type(sys)("webview")
+        fake.create_window = mock.Mock(side_effect=AssertionError("no window may be created"))
+        server = mock.Mock()
+        with (mock.patch.object(cli.sys, "platform", "win32"),
+              mock.patch.object(cli, "webview2_installed", return_value=False),
+              mock.patch.dict(sys.modules, {"webview": fake}), contextlib.redirect_stderr(io.StringIO()) as err):
+            self.assertFalse(cli._native_window(server, False))
+        self.assertIn("WebView2", err.getvalue())
+        fake.create_window.assert_not_called()
+
+    def test_windows_with_webview2_opens_a_window(self):
+        from llmscan.app import cli
+
+        fake = type(sys)("webview")
+        fake.create_window = mock.Mock()
+        fake.start = mock.Mock()
+        server = mock.Mock(url="http://127.0.0.1:1/#token=t")
+        with (mock.patch.object(cli.sys, "platform", "win32"),
+              mock.patch.object(cli, "webview2_installed", return_value=True),
+              mock.patch.dict(sys.modules, {"webview": fake})):
+            self.assertTrue(cli._native_window(server, False))
+        fake.create_window.assert_called_once()
+        fake.start.assert_called_once()
+
+    def test_webview2_lookup_never_raises(self):
+        from llmscan.app import cli
+
+        self.assertIsInstance(cli.webview2_installed(), bool)
 
 
 if __name__ == "__main__":

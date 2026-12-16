@@ -10,8 +10,36 @@ from llmscan import ops
 from llmscan.app.server import AppServer
 
 
+WEBVIEW2_CLIENTS = ("{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}", "{2CD8A007-E189-409D-A2C8-9AF4EF3C72AA}",
+                    "{0D50BFEC-CD6A-4F9A-964C-C7416E3ACB10}", "{65C35B14-6C1D-4122-AC46-7148CC9D6497}")
+
+
+def webview2_installed() -> bool:
+    """Whether a Microsoft Edge WebView2 runtime (stable, beta, dev or canary) is registered on this Windows machine."""
+    try:
+        import winreg
+    except ImportError:
+        return False
+    roots = ((winreg.HKEY_CURRENT_USER, "SOFTWARE"), (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node"),
+             (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE"))
+    for hive, base in roots:
+        for client in WEBVIEW2_CLIENTS:
+            try:
+                with winreg.OpenKey(hive, rf"{base}\Microsoft\EdgeUpdate\Clients\{client}") as key:
+                    version = str(winreg.QueryValueEx(key, "pv")[0])
+            except OSError:
+                continue
+            if version and version != "0.0.0.0":
+                return True
+    return False
+
+
 def _native_window(server: AppServer, debug: bool) -> bool:
     """Show the UI with pywebview and block until the window closes. False if that is not possible."""
+    if sys.platform == "win32" and not webview2_installed():
+        # Without WebView2, pywebview silently uses the Internet Explorer engine, which cannot run the page.
+        print("llmscan: the Microsoft Edge WebView2 Runtime is not installed; using the browser instead", file=sys.stderr)
+        return False
     try:
         import webview
     except ImportError:
