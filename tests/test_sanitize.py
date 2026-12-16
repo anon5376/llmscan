@@ -403,6 +403,84 @@ class TestSanitizeAndAuditCLI(unittest.TestCase):
         code_diff, _, err_diff = run_cli("--base", str(src), "--suspect", str(dst), "--out", str(diff_out), "--inventory-only")
         self.assertEqual(code_diff, 0, err_diff)
 
+    def test_regression_review_fixes(self):
+        rng = np.random.default_rng(71)
+
+        # 1. SEC_0001: ANSI escape sequences in metadata keys are escaped in format_text()
+        ansi_src = self.tmp / "ansi.safetensors"
+        raw = encode(rng.standard_normal((4, 4)).astype(np.float32), "F32")
+        hdr = {
+            "__metadata__": {"\x1b[31mkyc_id\x1b[0m": "val\r\nfake"},
+            "w": {"dtype": "F32", "shape": [4, 4], "data_offsets": [0, len(raw)]},
+        }
+        hb = json.dumps(hdr).encode("utf-8")
+        ansi_src.write_bytes(struct.pack("<Q", len(hb)) + hb + raw)
+        txt = sanitize.audit_checkpoint(ansi_src).format_text()
+        self.assertNotIn("\x1b", txt)
+        self.assertIn("\\x1b[31mkyc_id\\x1b[0m", txt)
+
+        # 2. BUG_0001: --report and --json refuse overwriting checkpoint files
+        code_rep, _, _ = run_cli(
+            "sanitize", str(ansi_src), "--out", str(self.tmp / "ok.safetensors"), "--report", str(ansi_src)
+        )
+        self.assertNotEqual(code_rep, 0)
+        code_rep2, _, _ = run_cli(
+            "sanitize", str(ansi_src), "--out", str(self.tmp / "ok2.safetensors"),
+            "--report", str(self.tmp / "ok2.safetensors"), "--overwrite",
+        )
+        self.assertNotEqual(code_rep2, 0)
+        code_js, _, _ = run_cli("audit", str(ansi_src), "--json", str(ansi_src), "--overwrite")
+        self.assertNotEqual(code_js, 0)
+
+        # 3. BUG_0002: Same-named shards in different subdirectories do not collide
+        sub_src = self.tmp / "nested_shards"
+        (sub_src / "a").mkdir(parents=True)
+        (sub_src / "b").mkdir(parents=True)
+        write_safetensors(sub_src / "a" / "shard.safetensors", {"t1": ("F32", rng.standard_normal((4, 4)).astype(np.float32))})
+        write_safetensors(sub_src / "b" / "shard.safetensors", {"t2": ("F32", rng.standard_normal((4, 4)).astype(np.float32))})
+        (sub_src / "model.safetensors.index.json").write_text(
+            json.dumps({"metadata": {}, "weight_map": {"t1": "a/shard.safetensors", "t2": "b/shard.safetensors"}}),
+            encoding="utf-8",
+        )
+        sub_dst = self.tmp / "nested_out"
+        sanitize.sanitize_checkpoint(sub_src, sub_dst, sanitize.SanitizeConfig.from_profile("lossless"))
+        with Checkpoint(sub_dst) as ck:
+            self.assertEqual(set(ck.tensors.keys()), {"t1", "t2"})
+
+        # 4. BUG_0003: Single-file safetensors with tied lm_head.weight alongside config.json
+        tied_dir = self.tmp / "tied_single"
+        tied_dir.mkdir()
+        (tied_dir / "config.json").write_text(json.dumps({"tie_word_embeddings": True}), encoding="utf-8")
+        tied_file = tied_dir / "model.safetensors"
+        neg_zero_lm = np.array([[-0.0, 1.0], [2.0, -0.0]], dtype=np.float32)
+        write_safetensors(tied_file, {
+            "model.embed_tokens.weight": ("F32", np.ones((2, 2), dtype=np.float32)),
+            "lm_head.weight": ("F32", neg_zero_lm),
+        })
+        tied_audit = sanitize.audit_checkpoint(tied_file)
+        self.assertEqual(tied_audit.tensor_count, 2)
+        self.assertEqual(tied_audit.negative_zero_count, 2)
+        tied_out = self.tmp / "tied_out.safetensors"
+        tied_rep = sanitize.sanitize_checkpoint(tied_file, tied_out, sanitize.SanitizeConfig.from_profile("lossless"))
+        self.assertEqual(tied_rep.negative_zeros_cleared, 2)
+        self.assertIn("lm_head.weight", read_header_info(tied_out).tensors)
+
+        # 5. BUG_0004: Stripping non-default general.alignment in GGUF re-aligns output to default 32
+        gguf_src = self.tmp / "align64.gguf"
+        write_gguf(
+            gguf_src,
+            tensors={"w": gguf_float("F32", rng.standard_normal((4, 4)).astype(np.float32))},
+            metadata=[("general.architecture", 8, "llama")],
+            alignment=64,
+        )
+        gguf_dst = self.tmp / "align_stripped.gguf"
+        cfg_strip = sanitize.SanitizeConfig.from_profile("lossless")
+        cfg_strip.strip_meta = ("general.alignment",)
+        sanitize.sanitize_checkpoint(gguf_src, gguf_dst, cfg_strip)
+        with GGUFCheckpoint(gguf_dst) as ck:
+            self.assertNotIn("general.alignment", ck.metadata)
+            self.assertEqual(ck.tensors["w"].shape, (4, 4))
+
 
 if __name__ == "__main__":
     unittest.main()
