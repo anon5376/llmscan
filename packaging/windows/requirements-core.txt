@@ -1,0 +1,25 @@
+# Build inputs of the "core" variant, pinned so a rebuild bundles the same versions.
+altgraph==0.17.5
+bottle==0.13.5
+cffi==2.1.1
+clr_loader==0.3.1
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+kiwisolver==1.5.1
+matplotlib==3.11.2
+numpy==2.5.5
+packaging==26.4
+pefile==2024.8.26
+pillow==13.0.0
+proxy_tools==0.1.0
+pycparser==3.12
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pyparsing==3.3.4
+python-dateutil==4.0.0
+pythonnet==3.2.1
+pywebview==6.2.1
+pywin32-ctypes==0.2.3
+setuptools==84.2.1
+typing_extensions==4.16.0
