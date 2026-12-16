@@ -116,9 +116,14 @@ def pid_alive(pid: int | None) -> bool:
         with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as f:
             if f.read().rsplit(")", 1)[-1].split()[0] == "Z":
                 return False
+        return True
     except (OSError, IndexError):
         pass
-    return True
+    try:  # no /proc (macOS, BSD): ask ps for the process state
+        out = subprocess.run(["ps", "-o", "stat=", "-p", str(int(pid))], capture_output=True, text=True, timeout=5)
+        return out.returncode == 0 and not out.stdout.strip().startswith("Z")
+    except (OSError, subprocess.SubprocessError):
+        return True
 
 
 def fingerprint(path: Path, sha256: bool = False) -> dict:
