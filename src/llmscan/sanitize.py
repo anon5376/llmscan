@@ -803,6 +803,36 @@ def _plan_mlp_transforms(
     return plans, blocks
 
 
+_STATS_CHUNK_ELEMS = 1 << 16  # 65,536 elements -> 512 KiB float64 per chunk
+
+
+def _chunked_delta_stats(raw_orig: bytes, raw_cur: bytes, dtype: str) -> tuple[float, float, float]:
+    """Compute (max_abs_delta, sum_sq_delta, sum_sq_orig) between two raw float buffers in bounded memory."""
+    width = DTYPE_BYTES[dtype]
+    total_bytes = len(raw_orig)
+    step = _STATS_CHUNK_ELEMS * width
+    max_abs = 0.0
+    sum_sq_diff = 0.0
+    sum_sq_orig = 0.0
+    mv_orig = memoryview(raw_orig)
+    mv_cur = memoryview(raw_cur)
+    for pos in range(0, total_bytes, step):
+        end = min(pos + step, total_bytes)
+        n = (end - pos) // width
+        a = _decode_raw_float(mv_orig[pos:end], dtype, (n,)).astype(np.float64)
+        b = _decode_raw_float(mv_cur[pos:end], dtype, (n,)).astype(np.float64)
+        finite = np.isfinite(a) & np.isfinite(b)
+        if np.any(finite):
+            af = a[finite]
+            diff = b[finite] - af
+            local_max = float(np.max(np.abs(diff)))
+            if local_max > max_abs:
+                max_abs = local_max
+            sum_sq_diff += float(np.sum(np.square(diff)))
+            sum_sq_orig += float(np.sum(np.square(af)))
+    return max_abs, sum_sq_diff, sum_sq_orig
+
+
 def _transform_tensor(
     ckpt: Checkpoint,
     info: TensorInfo,
@@ -831,14 +861,9 @@ def _transform_tensor(
     apply_noise = config.noise_scale > 0 and eligible_perturb
     needs_float_math = (mlp_plan is not None) or apply_noise
 
-    orig_arr = None
-    if needs_float_math or lsb_bits > 0:
-        orig_arr = _decode_raw_float(raw_orig, info.dtype, info.shape)
-
     raw_cur = raw_orig
     if needs_float_math:
-        assert orig_arr is not None
-        work = orig_arr.astype(np.float64, copy=True)
+        work = _decode_raw_float(raw_orig, info.dtype, info.shape).astype(np.float64, copy=True)
         if mlp_plan is not None:
             if mlp_plan.perm is not None:
                 if mlp_plan.role in ("gate_w", "up_w"):
@@ -878,14 +903,11 @@ def _transform_tensor(
         if lsb_bits > 0:
             stats["lsb_scrubbed"] = True
 
-    if orig_arr is not None and mlp_plan is None and raw_cur != raw_orig:
-        new_arr = _decode_raw_float(raw_cur, info.dtype, info.shape)
-        finite = np.isfinite(orig_arr) & np.isfinite(new_arr)
-        if np.any(finite):
-            diff = new_arr[finite].astype(np.float64) - orig_arr[finite].astype(np.float64)
-            stats["max_abs_delta"] = float(np.max(np.abs(diff)))
-            stats["sum_sq_delta"] = float(np.sum(np.square(diff)))
-            stats["sum_sq_orig"] = float(np.sum(np.square(orig_arr[finite].astype(np.float64))))
+    if mlp_plan is None and raw_cur != raw_orig:
+        max_abs, sum_sq_d, sum_sq_o = _chunked_delta_stats(raw_orig, raw_cur, info.dtype)
+        stats["max_abs_delta"] = max_abs
+        stats["sum_sq_delta"] = sum_sq_d
+        stats["sum_sq_orig"] = sum_sq_o
 
     return raw_cur, stats
 
