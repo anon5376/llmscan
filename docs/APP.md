@@ -233,8 +233,8 @@ python -m unittest discover -s tests -p 'test_app_*.py'
 ## Limits
 
 - Verified on Linux only (Chromium through Playwright, and a pywebview/Qt window). macOS and Windows code
-  paths (memory query, drive listing, path separators) are written but have not been run there, and no
-  packaged build has been made; packaging is a separate piece of work.
+  paths (memory query, drive listing, path separators) are written but have not been run there. A
+  packaged build exists for Linux only: see [packaging/linux.md](packaging/linux.md).
 - pywebview's native file dialogs are wired but untested; the in-page file browser is what the tests use.
 - One window, one user. Jobs live in memory: closing the app cancels running jobs, and the last 50 are kept.
 - Several jobs can run at once; nothing stops two heavy operations from competing for memory.
