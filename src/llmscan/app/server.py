@@ -15,6 +15,7 @@ import hmac
 import json
 import posixpath
 import secrets
+import socketserver
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -65,6 +66,21 @@ def web_root() -> Path:
     raise FileNotFoundError("the llmscan app's web files are missing from this installation")
 
 
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    """A loopback server that never asks the resolver for its own name.
+
+    `HTTPServer.server_bind` calls `socket.getfqdn`, a reverse DNS lookup. In a macOS application
+    bundle that lookup goes to mDNS, raises the "find devices on local networks" prompt and blocks
+    the app until it is answered; nothing here needs the name.
+    """
+
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
 class ApiError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)
@@ -79,8 +95,7 @@ class AppServer:
         self.dialog = None  # set by the window: fn(kind, start) -> path | None
         self.allow_quit = False
         self.quit = threading.Event()
-        self._httpd = ThreadingHTTPServer(("127.0.0.1", port), _handler(self))
-        self._httpd.daemon_threads = True
+        self._httpd = LoopbackHTTPServer(("127.0.0.1", port), _handler(self))
         self.port = self._httpd.server_address[1]
         self.hosts = {f"127.0.0.1:{self.port}", f"localhost:{self.port}"}
         self.origins = {f"http://{h}" for h in self.hosts}
