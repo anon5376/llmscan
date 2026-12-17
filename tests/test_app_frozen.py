@@ -134,10 +134,33 @@ class Window(unittest.TestCase):
         server = mock.Mock()
         err = io.StringIO()
         with mock.patch.dict(sys.modules, {"webview": webview}), mock.patch.object(cli, "has_display", return_value=True), \
-                contextlib.redirect_stderr(err):
+                mock.patch.object(cli, "use_software_rendering"), contextlib.redirect_stderr(err):
             self.assertFalse(cli._native_window(server, False))
         self.assertIsNone(server.dialog)
         self.assertIn("using the browser instead", err.getvalue())
+
+    @unittest.skipUnless(sys.platform.startswith("linux"), "Qt on X11/Wayland only")
+    def test_opengl_that_kills_the_process_turns_software_rendering_on(self):
+        def probe(code):
+            return mock.patch.object(cli.subprocess, "run", return_value=mock.Mock(returncode=code))
+
+        with mock.patch.dict(os.environ, {}, clear=True), contextlib.redirect_stderr(io.StringIO()):
+            with probe(0) as run:
+                self.assertFalse(cli.use_software_rendering())
+                self.assertEqual(run.call_args.args[0][:2], [sys.executable, "-c"])
+                self.assertNotIn("QT_XCB_GL_INTEGRATION", os.environ)
+            with probe(-6):  # SIGABRT from Qt
+                self.assertTrue(cli.use_software_rendering())
+                self.assertEqual((os.environ["QT_XCB_GL_INTEGRATION"], os.environ["QT_QUICK_BACKEND"]), ("none", "software"))
+        with mock.patch.dict(os.environ, {"QT_XCB_GL_INTEGRATION": "xcb_egl"}, clear=True), probe(-6) as run:
+            self.assertFalse(cli.use_software_rendering())  # the user's choice stands
+            run.assert_not_called()
+
+    def test_the_opengl_probe_runs_without_qt(self):
+        with mock.patch.dict(sys.modules, {"PySide6": None, "PySide6.QtGui": None}):
+            with self.assertRaises(SystemExit) as exit_:
+                exec(cli._GL_PROBE, {})
+        self.assertEqual(exit_.exception.code, 0)
 
 
 if __name__ == "__main__":
