@@ -10,7 +10,7 @@ from typing import Callable
 
 import numpy as np
 
-from llmscan import core
+from llmscan import core, precision
 from llmscan._blas import BlasThreadCap
 from llmscan.csv_safety import csv_fieldnames, encode_row
 from llmscan.gguf_io import GGUFCheckpoint
@@ -102,6 +102,18 @@ def _tensor_inputs(base, suspect, row, token_matrix):
     return (a.T, b.T, None) if token_matrix else (a, b, None)
 
 
+def _precision_count(b, difference, r: InventoryRow, token_matrix: bool) -> int | None:
+    """Count suspect values beyond BF16 precision before the analysis overwrites `b`."""
+    if (r.base_dtype, r.suspect_dtype) != ("BF16", "F32"):
+        return None
+    if difference is None:
+        return precision.count_extra_bits(b.T if token_matrix else b, r.base_dtype, r.suspect_dtype)
+    tokens = b.T  # streamed token table: read it in row blocks
+    return sum(precision.count_extra_bits(np.ascontiguousarray(tokens[slice(start, start + core._ROWS_PER_BLOCK)]),
+                                          r.base_dtype, r.suspect_dtype)
+               for start in range(0, len(tokens), core._ROWS_PER_BLOCK))
+
+
 def _analyze_tensor(
     a,
     b,
@@ -153,6 +165,7 @@ def _write_delta_row(
     directions: dict[str, np.ndarray] | None,
     subspaces: dict[str, np.ndarray] | None,
     spectra: dict[str, core.OutputSpectrum] | None,
+    non_bf16: int | None = None,
 ) -> None:
     if directions is not None and projection and stats.direction is not None:
         directions[r.name] = stats.direction
@@ -169,6 +182,8 @@ def _write_delta_row(
         "seconds": f"{elapsed:.2f}",
         "effective_rank": f"{float(stats.effective_rank):.6g}",
     }
+    if non_bf16 is not None:
+        row[precision.FIELD] = non_bf16
     values = (
         stats.frobenius,
         stats.projection_gain if projection else None,
@@ -217,6 +232,7 @@ def _scan_serial(
         projection = token_matrix or kind in RESIDUAL_WRITERS
         compare_spaces = subspaces is not None and kind in RESIDUAL_WRITERS
         a, b, difference = _tensor_inputs(base, suspect, r, token_matrix)
+        non_bf16 = _precision_count(b, difference, r, token_matrix)
         stats, excess, contraction, reciprocity, removal, _ = _analyze_tensor(
             a, b, difference, r, k, projection, compare_spaces,
         )
@@ -224,7 +240,7 @@ def _scan_serial(
         done += 1
         _write_delta_row(
             w, f, r, kind, token_matrix, projection, stats, excess, contraction, reciprocity, removal,
-            time.perf_counter() - t0, k, done, n_core, log, directions, subspaces, spectra,
+            time.perf_counter() - t0, k, done, n_core, log, directions, subspaces, spectra, non_bf16,
         )
     return done
 
@@ -247,6 +263,7 @@ def _scan_concurrent(
 ) -> int:
     n_core = len(changed_indices)
     max_buffered = max(eff_workers * 4, 16)
+    non_bf16: dict[int, int | None] = {}
     done = 0
     write_pos = 0
     next_change = 0
@@ -277,6 +294,7 @@ def _scan_concurrent(
                     _write_delta_row(
                         w, f, r, kind, token_matrix, projection, stats, excess, contraction, reciprocity, removal,
                         load_sec + calc_sec, k, done, n_core, log, directions, subspaces, spectra,
+                        non_bf16.pop(idx, None),
                     )
                     write_pos += 1
                 else:
@@ -300,6 +318,7 @@ def _scan_concurrent(
                 try:
                     t_load = time.perf_counter()
                     a, b, difference = _tensor_inputs(base, suspect, r, token_matrix)
+                    non_bf16[idx] = _precision_count(b, difference, r, token_matrix)
                     load_sec = time.perf_counter() - t_load
                 except Exception as load_exc:
                     failed: concurrent.futures.Future = concurrent.futures.Future()
@@ -392,7 +411,10 @@ def scan(
     eff_workers = _max_parallelism(costs, jobs, max_memory_bytes) if costs else 1
 
     with open(out_csv, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=csv_fieldnames(FIELDS + [sv_field(i + 1) for i in range(k)] + EXTRA_FIELDS))
+        # The precision column appears only for a BF16 base with an F32 suspect, so other reports keep their columns.
+        measured = [precision.FIELD] if any((r.base_dtype, r.suspect_dtype) == ("BF16", "F32") for r in todo) else []
+        w = csv.DictWriter(f, fieldnames=csv_fieldnames(
+            FIELDS + measured + [sv_field(i + 1) for i in range(k)] + EXTRA_FIELDS))
         w.writeheader()
         if eff_workers <= 1:
             return _scan_serial(

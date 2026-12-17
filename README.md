@@ -108,6 +108,8 @@ Output goes to `out/<suspect>-vs-<base>/`:
 - `inventory.csv`, `inventory.txt`: every tensor in either model, marked identical, changed,
   dtype/shape mismatch, or missing from one side;
 - `delta.csv`: for each 2-D tensor, the top-k singular values of ΔW and its effective rank;
+  for a BF16 base compared with an F32 suspect, `non_bf16_values` counts suspect values that
+  carry precision beyond BF16;
 - `spectra.png`, `effective_rank.png`.
 
 CSV string cells that begin with `=`, `+`, `-`, `@`, tab, carriage return, line feed or an apostrophe
@@ -147,7 +149,7 @@ sparse or ordinary tensor payloads.
    those locations, including unchanged tensors, must exactly match rounding the base to BF16
    with ties to even. The inventory keeps the changed rows and records the verified re-save.
    Such rows at unexpected locations receive T4 with an explicit reason.
-3. **T3, unusual change to an expected kind.** A full scan checks four properties.
+3. **T3, unusual change to an expected kind.** A full scan checks five properties.
 
    - **Spectral shape.** The original `--outlier-factor` rule compares effective rank to its kind's median
      (default 3×). A smaller increase can also qualify when it exceeds both 1% of the median and six
@@ -433,6 +435,11 @@ sparse or ordinary tensor payloads.
    MAD-based checks need eight usable samples and estimate standard deviation as 1.4826 × median absolute
    deviation. Peer checks assume a representative majority. Gain and row concentration also work in
    isolation. These are indicators for review and can flag legitimate edits that depart from the projection model.
+   - **Precision consistency.** A BF16-to-F32 comparison also flags precision outliers: a changed
+     tensor has values beyond BF16 precision while a majority of measured changed tensors of the
+     same kind have none. At least three measured tensors are required. Uniformly higher-precision
+     changes do not trigger this signal; a legitimate localized F32 edit can, and a BF16-rounded
+     edit cannot.
 
    A changed tensor of an expected kind whose `delta.csv` stats are unusable is also T3, ordered after the
    genuine outliers (reason: `stats unusable: <why>`): no row in `delta.csv` (including a tensor the 2-D float

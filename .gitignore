@@ -1,4 +1,5 @@
 data/
+!src/llmscan/eval/data/
 out/
 __pycache__/
 *.egg-info/

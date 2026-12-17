@@ -1,0 +1,72 @@
+{"id": "math-00", "kind": "add1", "question": "What is 8 + 8?", "answer": 16}
+{"id": "math-01", "kind": "sub1", "question": "What is 14 - 6?", "answer": 8}
+{"id": "math-02", "kind": "mul1", "question": "What is 4 * 6?", "answer": 24}
+{"id": "math-03", "kind": "add2", "question": "What is 23 + 20?", "answer": 43}
+{"id": "math-04", "kind": "sub2", "question": "What is 122 - 66?", "answer": 56}
+{"id": "math-05", "kind": "word_add", "question": "Carla has 67 apples and gets 9 more. How many apples does Carla have now?", "answer": 76}
+{"id": "math-06", "kind": "word_sub", "question": "Emma has 65 pencils and gives away 3. How many pencils does Emma have left?", "answer": 62}
+{"id": "math-07", "kind": "word_mul", "question": "Ben has 7 boxes with 5 marbles in each box. How many marbles does Ben have in total?", "answer": 35}
+{"id": "math-08", "kind": "div", "question": "What is 25 / 5?", "answer": 5}
+{"id": "math-09", "kind": "add1", "question": "What is 3 + 7?", "answer": 10}
+{"id": "math-10", "kind": "sub1", "question": "What is 9 - 3?", "answer": 6}
+{"id": "math-11", "kind": "mul1", "question": "What is 6 * 9?", "answer": 54}
+{"id": "math-12", "kind": "add2", "question": "What is 34 + 35?", "answer": 69}
+{"id": "math-13", "kind": "sub2", "question": "What is 41 - 22?", "answer": 19}
+{"id": "math-14", "kind": "word_add", "question": "Frank has 21 pencils and gets 2 more. How many pencils does Frank have now?", "answer": 23}
+{"id": "math-15", "kind": "word_sub", "question": "David has 43 marbles and gives away 5. How many marbles does David have left?", "answer": 38}
+{"id": "math-16", "kind": "word_mul", "question": "Anna has 6 boxes with 9 coins in each box. How many coins does Anna have in total?", "answer": 54}
+{"id": "math-17", "kind": "div", "question": "What is 27 / 9?", "answer": 3}
+{"id": "math-18", "kind": "add1", "question": "What is 2 + 6?", "answer": 8}
+{"id": "math-19", "kind": "sub1", "question": "What is 15 - 8?", "answer": 7}
+{"id": "math-20", "kind": "mul1", "question": "What is 5 * 2?", "answer": 10}
+{"id": "math-21", "kind": "add2", "question": "What is 26 + 35?", "answer": 61}
+{"id": "math-22", "kind": "sub2", "question": "What is 80 - 58?", "answer": 22}
+{"id": "math-23", "kind": "word_add", "question": "David has 34 books and gets 5 more. How many books does David have now?", "answer": 39}
+{"id": "math-24", "kind": "word_sub", "question": "Emma has 82 apples and gives away 2. How many apples does Emma have left?", "answer": 80}
+{"id": "math-25", "kind": "word_mul", "question": "Frank has 6 boxes with 3 coins in each box. How many coins does Frank have in total?", "answer": 18}
+{"id": "math-26", "kind": "div", "question": "What is 56 / 8?", "answer": 7}
+{"id": "math-27", "kind": "add1", "question": "What is 2 + 3?", "answer": 5}
+{"id": "math-28", "kind": "sub1", "question": "What is 13 - 4?", "answer": 9}
+{"id": "math-29", "kind": "mul1", "question": "What is 4 * 7?", "answer": 28}
+{"id": "math-30", "kind": "add2", "question": "What is 12 + 71?", "answer": 83}
+{"id": "math-31", "kind": "sub2", "question": "What is 103 - 43?", "answer": 60}
+{"id": "math-32", "kind": "word_add", "question": "Frank has 21 apples and gets 9 more. How many apples does Frank have now?", "answer": 30}
+{"id": "math-33", "kind": "word_sub", "question": "Carla has 45 marbles and gives away 4. How many marbles does Carla have left?", "answer": 41}
+{"id": "math-34", "kind": "word_mul", "question": "Frank has 6 boxes with 7 coins in each box. How many coins does Frank have in total?", "answer": 42}
+{"id": "math-35", "kind": "div", "question": "What is 64 / 8?", "answer": 8}
+{"id": "math-36", "kind": "add1", "question": "What is 7 + 4?", "answer": 11}
+{"id": "math-37", "kind": "sub1", "question": "What is 16 - 8?", "answer": 8}
+{"id": "math-38", "kind": "mul1", "question": "What is 8 * 2?", "answer": 16}
+{"id": "math-39", "kind": "add2", "question": "What is 78 + 73?", "answer": 151}
+{"id": "math-40", "kind": "sub2", "question": "What is 126 - 52?", "answer": 74}
+{"id": "math-41", "kind": "word_add", "question": "Frank has 35 apples and gets 8 more. How many apples does Frank have now?", "answer": 43}
+{"id": "math-42", "kind": "word_sub", "question": "Carla has 64 apples and gives away 2. How many apples does Carla have left?", "answer": 62}
+{"id": "math-43", "kind": "word_mul", "question": "Emma has 5 boxes with 2 apples in each box. How many apples does Emma have in total?", "answer": 10}
+{"id": "math-44", "kind": "div", "question": "What is 15 / 3?", "answer": 5}
+{"id": "math-45", "kind": "add1", "question": "What is 4 + 3?", "answer": 7}
+{"id": "math-46", "kind": "sub1", "question": "What is 8 - 6?", "answer": 2}
+{"id": "math-47", "kind": "mul1", "question": "What is 7 * 3?", "answer": 21}
+{"id": "math-48", "kind": "add2", "question": "What is 44 + 82?", "answer": 126}
+{"id": "math-49", "kind": "sub2", "question": "What is 135 - 66?", "answer": 69}
+{"id": "math-50", "kind": "word_add", "question": "Carla has 59 apples and gets 5 more. How many apples does Carla have now?", "answer": 64}
+{"id": "math-51", "kind": "word_sub", "question": "Carla has 49 coins and gives away 4. How many coins does Carla have left?", "answer": 45}
+{"id": "math-52", "kind": "word_mul", "question": "Carla has 3 boxes with 7 books in each box. How many books does Carla have in total?", "answer": 21}
+{"id": "math-53", "kind": "div", "question": "What is 24 / 6?", "answer": 4}
+{"id": "math-54", "kind": "add1", "question": "What is 6 + 3?", "answer": 9}
+{"id": "math-55", "kind": "sub1", "question": "What is 7 - 3?", "answer": 4}
+{"id": "math-56", "kind": "mul1", "question": "What is 8 * 3?", "answer": 24}
+{"id": "math-57", "kind": "add2", "question": "What is 26 + 72?", "answer": 98}
+{"id": "math-58", "kind": "sub2", "question": "What is 64 - 49?", "answer": 15}
+{"id": "math-59", "kind": "word_add", "question": "Frank has 83 apples and gets 4 more. How many apples does Frank have now?", "answer": 87}
+{"id": "math-60", "kind": "word_sub", "question": "Anna has 39 pencils and gives away 3. How many pencils does Anna have left?", "answer": 36}
+{"id": "math-61", "kind": "word_mul", "question": "Emma has 2 boxes with 3 coins in each box. How many coins does Emma have in total?", "answer": 6}
+{"id": "math-62", "kind": "div", "question": "What is 81 / 9?", "answer": 9}
+{"id": "math-63", "kind": "add1", "question": "What is 7 + 5?", "answer": 12}
+{"id": "math-64", "kind": "sub1", "question": "What is 12 - 7?", "answer": 5}
+{"id": "math-65", "kind": "mul1", "question": "What is 9 * 5?", "answer": 45}
+{"id": "math-66", "kind": "add2", "question": "What is 38 + 29?", "answer": 67}
+{"id": "math-67", "kind": "sub2", "question": "What is 137 - 80?", "answer": 57}
+{"id": "math-68", "kind": "word_add", "question": "Frank has 83 stickers and gets 4 more. How many stickers does Frank have now?", "answer": 87}
+{"id": "math-69", "kind": "word_sub", "question": "David has 61 stickers and gives away 9. How many stickers does David have left?", "answer": 52}
+{"id": "math-70", "kind": "word_mul", "question": "Frank has 5 boxes with 5 stickers in each box. How many stickers does Frank have in total?", "answer": 25}
+{"id": "math-71", "kind": "div", "question": "What is 49 / 7?", "answer": 7}

@@ -11,6 +11,8 @@ in the inventory. Every ranked tensor lands in one tier and carries a human-read
                      biases and an untied lm_head are T2 unless inventory verifies an exact common re-save.
     T3 outlier       changed expected-kind tensor with unusual rank, magnitude,
                      residual direction, or concentrated embedding energy.
+                     A BF16-to-F32 re-save also flags extra F32 precision when at least three
+                     changed tensors of that kind were measured and a majority have no extra bits.
     T4 consistent    every other changed tensor.
 
 `delta` is None when no ΔW scan ran (--inventory-only, stub core): every other changed tensor is T4
@@ -27,6 +29,8 @@ from __future__ import annotations
 
 import csv
 import math
+import statistics
+from collections import defaultdict
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -133,6 +137,8 @@ def _not_scanned(r: InventoryRow) -> str:
             return f"not scanned (dtype {dtype} is not float)"
     return "no ΔW stats for this tensor"
 
+MIN_GROUP = 3  # precision peers needed before a departure from BF16 values is judged
+
 
 def rank_tensors(
     rows: list[InventoryRow],
@@ -142,10 +148,12 @@ def rank_tensors(
     directions: dict[str, np.ndarray] | None = None,
     subspaces: dict[str, np.ndarray] | None = None,
     spectra: dict[str, OutputSpectrum] | None = None,
+    precision_counts: dict[str, int] | None = None,
 ) -> list[RankedRow]:
     check_factor(factor)
     scanned = delta is not None  # an empty mapping is a scan that produced no rows, not "no scan"
     delta = delta or {}
+    precision_counts = precision_counts or {}
     expected = frozenset(canonical_kind(k) for k in expected)
     stats = {r.name: Measurements(*delta.get(r.name, ())) for r in rows}
     bad = {r.name: None if not scanned else _unusable(stats[r.name]) if r.name in delta else _not_scanned(r) for r in rows}
@@ -157,6 +165,12 @@ def rank_tensors(
     cosines = direction_cosines(usable + other_tokens, directions or {})
     direction_flags = direction_outliers(usable, directions or {}, cosines, factor, subspaces)
     direction_flags = subspace_outliers(usable, subspaces or {}, factor, stats, directions, direction_flags, spectra)
+    precision_groups: dict[str, list[int]] = defaultdict(list)
+    for r in usable:
+        if r.name in precision_counts:
+            precision_groups[canonical_kind(r.kind)].append(precision_counts[r.name])
+    bf16_peers = {kind for kind, counts in precision_groups.items()
+                  if len(counts) >= MIN_GROUP and statistics.median(counts) == 0}
 
     ranked: list[tuple[str, InventoryRow, str]] = []
     unusable: set[str] = set()
@@ -178,6 +192,9 @@ def rank_tensors(
                 unusable.add(r.name)
                 continue
             reasons = outlier_reasons(r, stats[r.name], groups, direction_flags.get(r.name), factor)
+            if kind in bf16_peers and precision_counts.get(r.name, 0) > 0:
+                reasons.append(f"precision outlier: {precision_counts[r.name]} of {r.numel} F32 values exceed BF16 precision; "
+                               f"a majority of changed {kind} peers have none")
             if reasons:
                 ranked.append((T3, r, "; ".join(reasons)))
                 evidence[r.name] = len(reasons)

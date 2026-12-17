@@ -1,0 +1,4 @@
+#!/bin/sh
+# AppImage entry point. No environment is changed here; the PyInstaller bootloader sets what it needs.
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/lib/llmscan/llmscan" "$@"
