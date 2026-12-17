@@ -1,0 +1,9 @@
+# Build tool and the native window (pywebview on Qt WebEngine through PySide6, LGPL).
+# llmscan itself and its core dependencies (numpy, matplotlib) are installed from the checkout.
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pywebview==6.2.1
+QtPy==2.4.3
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+PySide6-WebEngine==6.12.1.140

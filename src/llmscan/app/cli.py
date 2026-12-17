@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import os
+import subprocess
 import sys
 import webbrowser
 
 from llmscan import ops
+from llmscan.app.frozen import system_library_path
 from llmscan.app.server import AppServer
 
 
@@ -34,16 +37,64 @@ def webview2_installed() -> bool:
     return False
 
 
+def has_display() -> bool:
+    """False on Linux/BSD without an X or Wayland session, where a GUI toolkit aborts the process instead of raising."""
+    if sys.platform in ("win32", "darwin"):
+        return True
+    return bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+
+
+def open_browser(url: str) -> bool:
+    with system_library_path():
+        return webbrowser.open(url)
+
+
+_GL_PROBE = """
+import sys
+try:
+    from PySide6.QtGui import QGuiApplication, QOpenGLContext
+except ImportError:
+    sys.exit(0)
+app = QGuiApplication([])
+sys.exit(0 if QOpenGLContext().create() else 3)
+"""
+
+
+def use_software_rendering() -> bool:
+    """Make the Qt window draw without OpenGL when OpenGL cannot start on this display.
+
+    Qt aborts the whole process when GLX has no usable configuration (seen with Mesa 25 on a
+    software-only X server), which no `except` can turn into the browser fallback. So the same
+    first step is tried in a child process, and when that one dies Qt is told not to use OpenGL.
+    """
+    if not sys.platform.startswith("linux") or "QT_XCB_GL_INTEGRATION" in os.environ:
+        return False
+    try:
+        ok = subprocess.run([sys.executable, "-c", _GL_PROBE], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    if ok:
+        return False
+    os.environ["QT_XCB_GL_INTEGRATION"] = "none"
+    os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    print("llmscan: OpenGL is not usable on this display; drawing the window in software", file=sys.stderr)
+    return True
+
+
 def _native_window(server: AppServer, debug: bool) -> bool:
     """Show the UI with pywebview and block until the window closes. False if that is not possible."""
     if sys.platform == "win32" and not webview2_installed():
         # Without WebView2, pywebview silently uses the Internet Explorer engine, which cannot run the page.
         print("llmscan: the Microsoft Edge WebView2 Runtime is not installed; using the browser instead", file=sys.stderr)
         return False
+    if not has_display():
+        return False
     try:
         import webview
     except ImportError:
         return False
+    use_software_rendering()
     window = webview.create_window("llmscan", server.url, width=1180, height=820, min_size=(760, 560))
     kinds = getattr(webview, "FileDialog", None)
     codes = {"file": getattr(kinds, "OPEN", None) if kinds else getattr(webview, "OPEN_DIALOG", None),
@@ -87,7 +138,7 @@ def main(argv: list[str] | None = None) -> int:
         server.allow_quit = True
         print(f"llmscan app is running at {server.url}\nPress Ctrl+C to stop.", flush=True)
         if not args.no_open:
-            webbrowser.open(server.url)
+            open_browser(server.url)
         try:
             server.quit.wait()
         except KeyboardInterrupt:

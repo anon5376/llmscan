@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=llmscan
+GenericName=Language model inspector
+Comment=Inspect, edit and evaluate open-weight language models on this computer
+Exec=llmscan
+Icon=llmscan
+Terminal=false
+Categories=Development;Science;
+Keywords=LLM;model;weights;safetensors;GGUF;
+StartupWMClass=llmscan
