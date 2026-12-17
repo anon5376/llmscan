@@ -74,7 +74,7 @@ class Dispatch(unittest.TestCase):
         from llmscan import jobs
 
         with mock.patch.object(sys, "frozen", True, create=True):
-            self.assertEqual(jobs.worker_command(Path("/tmp/j")), [sys.executable, "jobs", "worker", "/tmp/j"])
+            self.assertEqual(jobs.worker_command(Path("/tmp/j")), [sys.executable, "jobs", "worker", str(Path("/tmp/j"))])
 
     def test_a_worker_started_from_an_appimage_is_started_from_the_image_file(self):
         from llmscan import jobs
